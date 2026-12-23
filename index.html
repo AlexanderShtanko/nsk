@@ -474,8 +474,8 @@ const GLINT_GLSL = `uniform vec3 uSunDir;
     vec2 id = floor(p / cell); vec3 r = gh3(mod(id, 2048.0) + 0.37), r2 = gh3(mod(id, 2048.0) + 91.7);
     float rad = clamp(px * 0.62, cell * 0.08, cell * 0.4), e = cell * 0.08 / rad, d = length(p - (id + 0.22 + 0.56 * r.xy) * cell);
     vec3 fn = normalize(N * (0.35 + 0.9 * r2.y) + vec3(r2.x * 2.0 - 1.0, 0.0, r2.z * 2.0 - 1.0) + 0.05 * sin(t * (1.0 + r.z * 2.0) + r.z * 60.0));
-    float a = pow(max(dot(fn, H), 0.0), 340.0) + w2 * pow(max(dot(fn, H2), 0.0), 220.0);
-    return (0.7 + 0.6 * r) * a * e * e * (1.0 - smoothstep(rad * 0.45, rad, d)); }
+    float a = pow(max(dot(fn, H), 0.0), 210.0) + w2 * pow(max(dot(fn, H2), 0.0), 220.0);
+    return mix(vec3(1.0), 0.35 + 1.5 * r, 0.6) * a * e * e * (1.0 - smoothstep(rad * 0.45, rad, d)); }
   vec3 snowGlints(vec3 wp, vec3 N, float lamp, float t){
     vec3 V = cameraPosition - vec3(0.0, uTer.y, 0.0) - wp; float d = length(V); if (d > 150.0) return vec3(0.0); V /= d;
     vec2 fw = fwidth(wp.xz); float px = max(fw.x, fw.y) * 0.9, l = log2(max(d, 0.6)), l0 = floor(l), f = l - l0, c0 = 0.011 * exp2(l0);
@@ -499,10 +499,19 @@ const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0;
 #endif
   void snowBump(vec2 p, float d, float m, inout vec3 nv){ const vec2 w = vec2(0.86, 0.51); vec2 q = vec2(dot(p, w), dot(p, vec2(-w.y, w.x))) / 16.0; vec3 a = texture2D(tSB, q).xyz, b = texture2D(tSB, q * 0.37 + 0.31).xyz;   // two sizes laid over each other, so the tile does not repeat visibly
     float far = m * (1.0 - smoothstep(60.0, 130.0, d)); vec2 g = ((a.xy - 0.5) + (b.xy - 0.5) * 0.65) * 1.6; g = (w * g.x + vec2(-w.y, w.x) * g.y) * far * SNB;
-    vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); nv = normalize((viewMatrix * vec4(normalize(wn - vec3(g.x, 0.0, g.y)), 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far); }`;
+    float cr = 1.0;
+#ifndef LOWQ
+    float nr = m * (1.0 - smoothstep(6.0, 18.0, d)); if (nr > 0.0) { mat2 r1 = mat2(0.788, 0.616, -0.616, 0.788), r2 = mat2(0.292, -0.956, 0.956, 0.292); vec2 wb = vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) * 0.5;   // turned and bent, so the grid of the tile never shows
+      vec3 c = texture2D(tSB, (r1 * p + wb) * 0.23 + 0.17).xyz, e = texture2D(tSB, (r2 * p + wb) * 0.83).xyz; g += ((c.xy - 0.5) * r1 * 0.75 + (e.xy - 0.5) * r2 * 0.55 * (1.0 - smoothstep(3.0, 8.0, d))) * 1.6 * nr; cr = mix(1.0, 0.72 + 0.56 * smoothstep(0.2, 0.75, c.z), nr); }   // crumbs and flakes of the surface under one's feet
+#endif
+    vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); nv = normalize((viewMatrix * vec4(normalize(wn - vec3(g.x, 0.0, g.y)), 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far) * cr; }`;
 const snowGlow = k => `{ float ts = pow(max(dot(normalize(vWPos - cameraPosition + vec3(0.0, uTer.y, 0.0)), uSunDir), 0.0), 2.0), sk = ${k};
   reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA), sk);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * mix(vec3(0.62, 0.70, 0.84), vec3(0.95, 0.98, 1.03), snA), sk); totalEmissiveRadiance *= mix(1.0, mix(0.06, 1.0, clamp(dot(reflectedLight.directDiffuse, vec3(0.6)), 0.0, 1.0)), sk); }`;
+  vec3 sc = mix(vec3(0.60, 0.70, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(vec3(1.04, 0.99, 0.93) * dot(sc, vec3(0.3333)), sc, smoothstep(0.25, 0.85, uGlow)); reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
+#if NUM_DIR_LIGHTS > 0
+  { float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.42, 0.68, 1.0) * 0.045 * uGlow * sk * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl)); }   // light that has travelled inside the snow comes out blue just past the edge of the sunlit side
+#endif
+  totalEmissiveRadiance *= mix(1.0, mix(0.06, 1.0, clamp(dot(reflectedLight.directDiffuse, vec3(0.6)), 0.0, 1.0)), sk); }`;
 function worldPBR(mat, set, o) {
   const U = { tA: { value: TX(set + '_a.jpg', true) }, tN: { value: TX(set + '_n.jpg') }, tO: { value: TX(set + '_orh.jpg') }, uTime, uSpark, uPom, uSunDir, uGlow, uSnowK, tSB: snowBumpTex };
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
@@ -922,10 +931,11 @@ function bankStrip(A, e, side, offs, prof, step, m, flat, par) {
   if (flat) { for (let i = 0; i < n; i++) { const a = R[i], b = R[i + 1]; if (a.open || b.open || a.o !== b.o) continue; A.tri(a.cx + a.nx * w0, 0, a.cz + a.nz * w0, a.cx + a.nx * w1, 0, a.cz + a.nz * w1, b.cx + b.nx * w1, 0, b.cz + b.nz * w1, 0, 1, 0, flat); A.tri(a.cx + a.nx * w0, 0, a.cz + a.nz * w0, b.cx + b.nx * w1, 0, b.cz + b.nz * w1, b.cx + b.nx * w0, 0, b.cz + b.nz * w0, 0, 1, 0, flat); } return; }
   const N = []; for (let j = 0; j < np; j++) { let ax = 0, ay = 0; for (const q of [j - 1, j]) { if (q < 0 || q >= np - 1) continue; const dl = prof[q + 1][0] - prof[q][0], dy = prof[q + 1][1] - prof[q][1], l = Math.hypot(dl, dy) || 1; ax += -dy / l; ay += dl / l; } const l = Math.hypot(ax, ay) || 1; N.push([ax / l, ay / l]); }
   const V = (r, j, tp) => { const q = prof[j], d = q[0] + (q[3] ? r.j : 0), y = q[1] * (q[3] ? r.k * tp : Math.min(1, tp * 2)), c = BANK_C[q[2]]; A.p.push(r.cx + r.nx * d, y, r.cz + r.nz * d); A.n.push(r.nx * N[j][0], N[j][1], r.nz * N[j][0]); A.c.push(c.r, c.g, c.b); };
+  const sub = !isTouch && step >= 5 ? 4 : 1, L = (a, b, t) => { const q = {}; for (const k of ['cx', 'cz', 'nx', 'nz', 'k', 'j']) q[k] = a[k] + (b[k] - a[k]) * t; return q; };
   const brk = (i, j) => j < 0 || j > n ? false : R[j].open || R[j].o !== R[i].o;
   for (let i = 0; i < n; i++) { const a = R[i], b = R[i + 1]; if (a.open || b.open || a.o !== b.o) continue;
     const ta = brk(i, i - 1) ? 0.25 : 1, tb = brk(i + 1, i + 2) ? 0.25 : 1;
-    for (let j = 0; j < np - 1; j++) { V(a, j, ta); V(a, j + 1, ta); V(b, j + 1, tb); V(a, j, ta); V(b, j + 1, tb); V(b, j, tb); } }
+    for (let h = 0; h < sub; h++) { const c = h ? L(a, b, h / sub) : a, d = h + 1 < sub ? L(a, b, (h + 1) / sub) : b, tc = h ? 1 : ta, td = h + 1 < sub ? 1 : tb; for (let j = 0; j < np - 1; j++) { V(c, j, tc); V(c, j + 1, tc); V(d, j + 1, td); V(c, j, tc); V(d, j + 1, td); V(d, j, td); } } }
 }
 const PROF_KERB = [[0, 0, 1, 0], [0.02, 0.15, 1, 0], [0.12, 0.3, 2, 1], [0.34, 0.36, 0, 1], [0.62, 0, 0, 0]];
 const PROF_KERB_S = [[0, 0, 1, 0], [0.02, 0.12, 1, 0], [0.16, 0.22, 2, 1], [0.48, 0, 0, 0]];
@@ -943,9 +953,9 @@ const matBank = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, me
 { const base = matBank.onBeforeCompile; matBank.onBeforeCompile = sh => { base(sh);
     sh.vertexShader = 'varying vec3 vBN;\n' + NOISE + '\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vBN = normalize(mat3(modelMatrix) * objectNormal); if (vBN.y < 0.0) vBN = -vBN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 bw = (modelMatrix * vec4(position, 1.0)).xz; float bk = smoothstep(0.2, 0.42, position.y); transformed.y *= mix(1.0, 0.4 + 0.95 * vn(bw * 0.31) + 0.45 * vnw(bw * 1.05), bk); transformed.xz += (vec2(vn(bw * 0.27 + 7.0), vn(bw * 0.27 + 31.0)) - 0.5) * 1.1 * bk; }');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 bw = (modelMatrix * vec4(position, 1.0)).xz; float bk = smoothstep(0.14, 0.34, position.y); transformed.y *= mix(1.0, 0.28 + 0.95 * vn(bw * 0.31) + 0.75 * vnw(bw * 0.95), bk); transformed.xz += ((vec2(vn(bw * 0.27 + 7.0), vn(bw * 0.27 + 31.0)) - 0.5) * 1.1 + (vec2(vnw(bw * 1.3 + 3.0), vnw(bw * 1.3 + 13.0)) - 0.5) * 0.35) * bk; }');
     sh.fragmentShader = 'varying vec3 vBN;\n' + sh.fragmentShader.replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vBN) + vec3(gN.x, 0.0, gN.y) * 0.9), 0.0)').replace("snowGlints(vWPos, vBN,", "snowGlints(vWPos, normalize(vBN),")
-      .replace('#include <emissivemap_fragment>', '#ifdef LOWQ\n normal = normalize((viewMatrix * vec4(slN(normalize(normalize(vBN) + vec3(0.0, 1.1, 0.0)), vWPos.xz), 0.0)).xyz);\n#endif\n snowBump(vWPos.xz + vWPos.y * vec2(0.6, -0.8), gDist, 0.85, normal);\n#include <emissivemap_fragment>'); }; }
+      .replace('#include <emissivemap_fragment>', '#ifdef LOWQ\n normal = normalize((viewMatrix * vec4(slN(normalize(normalize(vBN) + vec3(0.0, 1.1, 0.0)), vWPos.xz), 0.0)).xyz);\n#endif\n snowBump(vWPos.xz + vWPos.y * vec2(1.1, -1.3), gDist, 1.15, normal);\n#include <emissivemap_fragment>'); }; }
 function offsetPts(pts, off) {
   const n = pts.length / 2, o = new Float32Array(pts.length);
   for (let i = 0; i < n; i++) { const x = pts[i * 2], z = pts[i * 2 + 1]; let ax = 0, az = 0, bx = 0, bz = 0;
@@ -1683,7 +1693,7 @@ function updateWind(dt) { driftBuild(); const W = weather, storm = W === 2; if (
   let env = 0; const e = WND.e; if (e) { const t = time - e.t; env = t < e.up ? t / e.up : t < e.up + e.hold ? 1 : 1 - (t - e.up - e.hold) / e.dn; if (t > e.up + e.hold + e.dn) { env = 0; WND.e = null; WND.next = time + (storm ? 4 + Math.random() * 6 : 10 + Math.random() * 18); } env = env * env * (3 - 2 * env) * e.a; if (env > 0.45 && !e.shed) { e.shed = true; if (!player.metro) shedTrees(); } }
   const fl = 1 + 0.13 * Math.sin(time * 4.3) + 0.09 * Math.sin(time * 7.9 + 1); let g = (storm ? 0.42 + 0.1 * Math.sin(time * 0.6) : 0.07 + 0.05 * Math.sin(time * 0.37)) + env * fl * (storm ? 0.5 : W === 0 ? 0.5 : 0.66); g = Math.max(0, Math.min(1.25, g)); WND.g = g; WND.spd = (storm ? 2.5 : 0.8) + g * 7.5; wfUpdate();
   { const l = windAt(player.x, player.z), k = Math.min(1, dt * 1.4), q = WND.l; q[0] += (l[0] - q[0]) * k; q[1] += (l[1] - q[1]) * k; q[2] += (l[2] - q[2]) * k; const m = Math.hypot(q[0], q[1]) || 1; uWLoc.value.set(q[0] / m, q[1] / m, g * q[2], WND.spd * q[2]); } uWind.value.z = g; uWind.value.w = WND.spd; uWOff.value += WND.spd * 0.85 * dt;
-  uSnowK.value.set(...(storm ? [1.0, 0.95] : [[0.95, 1.0], [1.0, 1.0], qual ? [0.50, 0.92] : [0.40, 0.88]][mode]));
+  uSnowK.value.set(...(storm ? [1.0, 0.95] : [[0.95, 1.0], [1.0, 1.0], qual ? [0.72, 0.95] : [0.50, 0.92]][mode]));
   scene.fog.far = WND.fog * (1 - (W === 0 ? 0.05 : 0.16) * Math.min(1, env)); const on = snow.visible && !player.metro; drift.visible = on && g > 0.11; clouds.visible = on && g > 0.25; cloudGeo.setDrawRange(0, qual ? CLN : 55); shed.visible = on;
   if (drift.visible) drift.position.set(camera.position.x, 0, camera.position.z);
   uDrift.value.setRGB(...[[0.42, 0.44, 0.58], fx ? [0.12, 0.15, 0.25] : [0.075, 0.1, 0.2], storm ? [0.8, 0.84, 0.9] : fx ? [1.0, 1.02, 1.05] : [1.9, 1.95, 2.05]][mode]);
@@ -2771,7 +2781,7 @@ function loop(now) {
   if (window.__noRender) return;
   updateGround(); updateLights(); renderFrame();
 }
-window.__game = { stopPts, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, sigNodes, nodeEdges, sigState, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
+window.__game = { stopPts, get sunDir() { return uSunDir.value; }, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, sigNodes, nodeEdges, sigState, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 </script>
 </body>
