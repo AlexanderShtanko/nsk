@@ -30,6 +30,11 @@ Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache
 Hatchback: osrf/gazebo_models, Nathan Koenig, https://github.com/osrf/gazebo_models - CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
 Sedan: Webots TeslaModel3, Cyberbotics, https://github.com/cyberbotics/webots - CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; badges removed
 
+== Recorded sounds (snd/) ==
+Clips from the ESC-50 dataset (https://github.com/karolpiczak/ESC-50) that are individually released under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); shortened and mixed.
+Freesound ids: 181132, 182795 (keweldog), 156227 (akame), 75162 (nigelcoop), 138344 (UncleSigmund), 122104 (rickyjezz), 199261, 184575, 164243 (caculo), 235956 (mffm), 159445 (felix.blume).
+All other sounds are synthesised by the game.
+
 == Code ==
 three.js r160 (vendor.js, gltf.js), https://github.com/mrdoob/three.js - MIT License, Copyright (c) 2010-2023 three.js authors (the MIT text above applies)
 

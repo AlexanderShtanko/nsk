@@ -24,14 +24,42 @@ export const RB = (() => { const ax = 1288, an = -4710, bx = 788, bn = -5434, l 
 export const railS = (x, z) => (x - RB.x) * RB.ux + (z - RB.z) * RB.uz, railQ = (x, z) => (z - RB.z) * RB.ux - (x - RB.x) * RB.uz, onRail = (x, z) => { const s = railS(x, z); return s >= 0 && s <= RB.L + 40 && Math.abs(railQ(x, z)) < 5; };
 // supports and footings as obstacles for those who walk or drive under the bridges
 const PIERS = SPANS.slice(0, 5).map((_, i) => SPANS.slice(0, i + 1).reduce((a, b) => a + b));
-export function pierHit(x, z, r) { let s = deckS(x, z); if (s > 0 && s < DB.L && Math.abs(deckQ(x, z)) < 9 + r) for (const p of PIERS) if (Math.abs(s - p) < 3.7 + r) return true;
+export function pierHit(x, z, r) { { const o = ovAt(x, z, 0, 0); if (o && o.sup) { const s = ovS(o, x, z); for (const p of o.sup) if (Math.abs(s - p) < 0.65 + r) return true; } } let s = deckS(x, z); if (s > 0 && s < DB.L && Math.abs(deckQ(x, z)) < 9 + r) for (const p of PIERS) if (Math.abs(s - p) < 3.7 + r) return true;
   s = railS(x, z); if (s > -4 && s < RB.L) { const q = railQ(x, z); if (q > -8.5 - r && q < 19 + r && Math.abs(s - Math.round(s / 109.25) * 109.25) < 3.2 + r) return true; } return false; }
 const CLINE = [1445, 4706, 1385, 4755, 1304, 4850, 1232, 4942, 1186, 5009, 1096, 5148, 1010, 5302, 957, 5418, 905, 5550, 864, 5640, 806, 5740, 730, 5828, 640, 5912, 580, 5932, 407, 6000];
 
+// ---- overpasses, railway bridges over streets and footbridges at their mapped places (overpass.json, made from OpenStreetMap together with the relief: embankments
+// for what goes above, cuttings for what goes below). The upper level is one more layer of the relief shader: things drawn UPY lower than on the ground stand on the
+// deck inside its outline and on the ground outside, so whatever drives over the end of a bridge needs no switching. Profile: ground, deck start, deck end, ground.
+export const UPY = -130, OV = [];
+export function initOver(list, terrH) { for (const o of list) { o.L = o.s[3]; const a = terrH(o.x, o.z), b = terrH(o.x + o.ux * o.L, o.z + o.uz * o.L); o.h = o.y ? [a, o.y[0], o.y[1], b] : [a, a, b, b]; o.cx = o.x + o.ux * o.L / 2; o.cz = o.z + o.uz * o.L / 2; o.r = o.L / 2 + o.hw + 30; o.i = OV.length; OV.push(o); } }
+export const ovS = (o, x, z) => (x - o.x) * o.ux + (z - o.z) * o.uz, ovQ = (o, x, z) => (z - o.z) * o.ux - (x - o.x) * o.uz;
+export function ovH(o, s) { const S = o.s, h = o.h; for (let i = 0; i < 3; i++) if (s <= S[i + 1] && S[i + 1] > S[i]) return h[i] + (h[i + 1] - h[i]) * Math.max(0, s - S[i]) / (S[i + 1] - S[i]); return h[3]; }
+export function ovAt(x, z, ms = 0, mq = 0) { for (const o of OV) { const dx = x - o.cx, dz = z - o.cz; if (dx * dx + dz * dz > o.r * o.r) continue; const s = ovS(o, x, z); if (s < -ms || s > o.L + ms || Math.abs(ovQ(o, x, z)) > o.hw + mq) continue; return o; } return null; }
+export function ovAlong(x, z, tx, tz) { const o = ovAt(x, z, 25, 0.6); return o && Math.abs(tx * o.ux + tz * o.uz) > 0.8 ? o : null; }
+// cuts a line where it runs up on a bridge: [[pts, overpass or null]], null when it touches none. kinds: which bridges carry this sort of line
+export function cutUp(p, kinds) { let cur = null; const n = p.length / 2; for (const o of OV) { if (!kinds.includes(o.k)) continue; let near = false; for (let i = 0; i < n && !near; i++) { const ax = p[i * 2] - o.cx, az = p[i * 2 + 1] - o.cz; if (ax * ax + az * az < o.r * o.r) near = true; else if (i) { const bx = p[i * 2 - 2] - o.cx, bz = p[i * 2 - 1] - o.cz, dx = ax - bx, dz = az - bz, t = Math.max(0, Math.min(1, -(bx * dx + bz * dz) / (dx * dx + dz * dz || 1))); if ((bx + dx * t) ** 2 + (bz + dz * t) ** 2 < o.r * o.r) near = true; } }
+    if (!near) continue; const out = [];
+    for (const [q, f] of cur || [[p, null]]) { if (f) { out.push([q, f]); continue; } let c = [q[0], q[1]]; const m = q.length / 2, parts = [], end = () => { if (c.length > 2) parts.push(c); c = c.slice(-2); };
+      for (let i = 1; i < m; i++) { const x0 = q[i * 2 - 2], z0 = q[i * 2 - 1], x1 = q[i * 2], z1 = q[i * 2 + 1], s0 = ovS(o, x0, z0), s1 = ovS(o, x1, z1), T = [0, o.L].filter(v => (s0 < v) !== (s1 < v)).map(v => (v - s0) / (s1 - s0)).sort((a, b) => a - b); for (const t of T) { const x = Math.round((x0 + (x1 - x0) * t) * 10) / 10, z = Math.round((z0 + (z1 - z0) * t) * 10) / 10; if (Math.abs(ovQ(o, x, z)) > o.hw + 0.5) continue; if (x !== c[c.length - 2] || z !== c[c.length - 1]) c.push(x, z); end(); } if (x1 !== c[c.length - 2] || z1 !== c[c.length - 1]) c.push(x1, z1); } end();
+      for (const c of parts) { const k = c.length / 2; let on = 0, tot = 0; for (let i = 1; i < k; i++) { const dx = c[i * 2] - c[i * 2 - 2], dz = c[i * 2 + 1] - c[i * 2 - 1], l = Math.hypot(dx, dz), mx = (c[i * 2] + c[i * 2 - 2]) / 2, mz = (c[i * 2 + 1] + c[i * 2 - 1]) / 2, s = ovS(o, mx, mz); tot += l; if (s > -0.2 && s < o.L + 0.2 && Math.abs(ovQ(o, mx, mz)) < o.hw && Math.abs(dx * o.ux + dz * o.uz) > 0.8 * l) on += l; } out.push([new Float32Array(c), on > tot * 0.6 ? o : null]); } }
+    if (out.length > 1 || out[0][1]) cur = out; }
+  return cur; }
 export function createBridges({ THREE, scene, Acc, terrH, matPool, matGlow, mats, setCut }) {
   const C = (h, k = 1) => new THREE.Color(h).multiplyScalar(k), grp = [], heads = [], lamps = [];
   const mat = (o) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o }); m.defines = { ...m.defines, TER_OFF: 1 }; mats.push(m); return m; };
-  const conc = mat({ roughness: 0.92 }), steel = mat({ roughness: 0.55, metalness: 0.15 }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dep.defines = { ...dep.defines, TER_OFF: 1 };
+  const conc = mat({ roughness: 0.92 });
+  // the decks: gritty asphalt with wheel-polished and frosty places, trodden snow on the pavements, streaks and formwork seams on the concrete
+  conc.onBeforeCompile = sh => { sh.vertexShader = 'varying vec3 vBW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vBW; float bH(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float bN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bH(i), bH(i + vec2(1, 0)), f.x), mix(bH(i + vec2(0, 1)), bH(i + vec2(1, 1)), f.x), f.y); }
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 wn = abs(normalize(cross(dFdx(vBW), dFdy(vBW)))); float bd = length(vViewPosition), nr = 1.0 - smoothstep(25.0, 70.0, bd), lm = dot(diffuseColor.rgb, vec3(0.333));
+        if (wn.y > 0.75) { vec2 q = vBW.xz; float a = bN(q * 0.23), b = bN(q * 0.9 + 7.0), c = bN(q * 3.7), g = bH(floor(q * 42.0)), as = 1.0 - smoothstep(0.16, 0.34, lm);
+          diffuseColor.rgb *= 1.0 + (0.16 * (a - 0.5) + 0.14 * (b - 0.5)) + nr * (0.16 * (c - 0.5) + (g - 0.5) * mix(0.10, 0.30, as));
+          float e = bN(q * 11.0), fr = smoothstep(0.50, 0.72, a * 0.22 + b * 0.28 + c * 0.28 + e * 0.26) * as; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.52, 0.56), fr * mix(0.12, 0.34, nr));
+          float st = (1.0 - as) * smoothstep(0.45, 0.8, b * 0.6 + c * 0.4) * nr; diffuseColor.rgb *= 1.0 - 0.14 * st; }
+        else { float h = vBW.x * 0.8 + vBW.z * 0.6; diffuseColor.rgb *= 0.80 + 0.24 * bN(vec2(h * 0.5, vBW.y * 0.3)) + 0.12 * bN(vec2(h * 3.5, vBW.y * 0.2)); diffuseColor.rgb *= 1.0 - 0.22 * nr * smoothstep(0.03, 0.0, abs(fract(vBW.y * 0.8) - 0.5)); } }`); };
+  const steel = mat({ roughness: 0.55, metalness: 0.15 }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dep.defines = { ...dep.defines, TER_OFF: 1 };
   const SNOW = C(0xe8edf5), CON = C(0xa8a6a0), COND = C(0x7d7b76), GIRD = C(0xb9bdc0), GIRDD = C(0x8b9094), ASP = C(0x55585d), SLUSH = C(0x9a9ea4), MARK = C(0xdfe2e4), RAIL = C(0x6f7b86), TR = C(0x8d959d), TRD = C(0x6a7178), DARK = C(0x33363a);
   // a frame: P(s, q) -> [x, z], Y(s) -> height of the deck top
   const frame = (o, Y) => ({ P: (s, q) => [o.x + o.ux * s - o.uz * q, o.z + o.uz * s + o.ux * q], Y });
@@ -98,5 +126,33 @@ export function createBridges({ THREE, scene, Acc, terrH, matPool, matGlow, mats
       for (const d of [-1, 1]) for (const e of [-1, 1]) for (let k = 0; k < (e > 0 ? 17 : 18); k++) { const s = py + e * (22 + k * 9.6), t = F.P(py, d * 18.7), a = pt(s, d * 17.2, 0); bar(A, a, [t[0], T - 34 + k * 1.75, t[1]], 0.2, 0.2, C(0xf0f2f4)); } }
     done(g, [[A, steel], [B, conc]], 1040, 5250, 900); }
 
-  let lit = null; return { lamps, update(x, z, on, under) { for (const b of grp) b.g.visible = !under && Math.hypot(b.x - x, b.z - z) < b.r + 1000; if (on !== lit) { lit = on; for (const h of heads) h.color.setHex(on ? 0xffe2b0 : 0x8a8d90); } } };
+  // ------------------------------------------------ overpasses (built when first seen). Look after the bridge over Красный проспект by Гагаринская: low plate girders, a concrete pier between the carriageways, stone walls beside the street
+  const STONE = C(0x8a8276), STONED = C(0x6f695f), GIR = C(0x7c8784), GIRK = C(0x5d6664), FENCE = C(0x6d7f8d), BLUE = C(0x3f6a94), STEP = C(0xb9bcc0), BAL = C(0x8f8b86);
+  function railing(A, F, q, s0, s1, h, c, base = 0) { const n = Math.max(1, Math.round((s1 - s0) / 2)), d = (s1 - s0) / n, pt = (s, y) => { const p = F.P(s, q); return [p[0], F.Y(s) + y + base, p[1]]; }; for (let i = 0; i <= n; i++) bar(A, pt(s0 + i * d, 0), pt(s0 + i * d, h), 0.07, 0.07, c); for (let i = 0; i < n; i++) { const a = s0 + i * d, b = a + d; bar(A, pt(a, h), pt(b, h), 0.08, 0.06, c, SNOW); bar(A, pt(a, 0.14), pt(b, 0.14), 0.04, 0.04, c); for (let k = 1; k < 8; k++) bar(A, pt(a + d * k / 8, 0.14), pt(a + d * k / 8, h), 0.02, 0.02, c); } }
+  function buildOver(o) { const F = frame(o, s => ovH(o, s)), A = new Acc(false), B = new Acc(false), g = new THREE.Group(), L = o.L, hw = o.hw, gr = (s, q) => { const p = F.P(s, q); return terrH(p[0], p[1]); }, D0 = o.s[1], D1 = o.s[2], foot = o.k === 'f', rail = o.k === 'r', W = o.u.map(u => [u[0] - u[1], u[0] + u[1]]).sort((a, b) => a[0] - b[0]);
+    const bot = foot ? 0.55 : rail ? 1.45 : 1.35, lo = Math.max(D0 + 0.5, W[0][0] - 3), hi = Math.min(D1 - 0.5, Math.max(...W.map(w => w[1])) + 3), free = s => W.every(w => s < w[0] - 0.4 || s > w[1] + 0.4), S = [foot ? D0 + 0.6 : lo];
+    { const e = foot ? D1 - 0.6 : hi, lim = foot ? 26 : rail ? 24 : 27; let s = S[0]; while (e - s > lim * 0.8) { let b = -1; const aim = s + Math.min(lim, (e - s) / Math.ceil((e - s) / lim)); for (let d = 0; d < lim * 0.75 && b < 0; d += 0.5) for (const c of [aim - d, aim + d]) if (c > s + 5 && c < e - 5 && free(c)) { b = c; break; } if (b < 0) break; S.push(b); s = b; } S.push(e); } o.sup = foot ? [] : S.slice(1, -1).concat([S[0] - 0.5, S[S.length - 1] + 0.5]);
+    if (rail) {
+      ext(B, F, 0, L, rect(-hw, hw, -0.32, 0.02, CON, SNOW)); for (const l of o.lanes) ext(B, F, 0, L, rect(l[0] - 1.6, l[0] + 1.6, 0, 0.05, BAL));
+      const Q = [-hw + 0.25, hw - 0.25]; for (const l of o.lanes) Q.push(l[0] - 0.9, l[0] + 0.9);
+      for (const q of Q) { ext(A, F, lo, hi, rect(q - 0.03, q + 0.03, -1.45, -0.32, GIR)); ext(A, F, lo, hi, rect(q - 0.2, q + 0.2, -1.5, -1.42, GIRK)); }
+      for (const d of [-1, 1]) { const q = d * (hw - 0.25); for (let s = lo + 0.8; s < hi; s += 1.6) { const a = F.P(s, q + d * 0.1), y = F.Y(s); bar(A, [a[0], y - 1.44, a[1]], [a[0], y - 0.32, a[1]], 0.14, 0.03, GIRK); } railing(A, F, d * (hw - 0.12), 0, L, 1.1, FENCE, 0.02); }
+    } else if (!foot) {
+      ext(B, F, 0, L, rect(-hw, hw, -0.4, 0.0, CON, ASP)); const nb = Math.max(2, Math.round(hw * 2 / 2.4)); for (let i = 0; i < nb; i++) { const q = -hw + 0.6 + (2 * hw - 1.2) * i / (nb - 1); ext(B, F, lo, hi, [[q - 0.3, -1.35, COND], [q + 0.3, -1.35, COND], [q + 0.22, -0.4, CON], [q - 0.22, -0.4, CON]]); }
+      const c = o.lanes.filter(l => l[1] === 'c' || l[1] === 't'), in0 = q => c.some(l => Math.abs(q - l[0]) < l[2] + 0.4);
+      for (const l of o.lanes) { if (l[1] === 'c') { ext(B, F, 0, L, rect(l[0] - l[2] + 0.3, l[0] + l[2] - 0.3, 0, 0.03, ASP)); for (let s = 2; s < L - 3; s += 9) ext(B, F, s, s + 3, rect(l[0] - 0.07, l[0] + 0.07, 0.03, 0.045, MARK)); for (const d of [-1, 1]) ext(B, F, 0, L, rect(l[0] + d * (l[2] - 0.55) - 0.35, l[0] + d * (l[2] - 0.55) + 0.35, 0.02, 0.07, SLUSH, SLUSH)); } }
+      { let a = null; for (let q = -hw; q <= hw + 0.01; q += 0.25) { const f = !in0(q); if (f && a === null) a = q; if ((!f || q + 0.25 > hw + 0.01) && a !== null) { if (q - a > 0.4) ext(B, F, 0, L, rect(a, Math.min(q, hw), 0, 0.17, CON, SNOW)); a = null; } } }
+      for (const d of [-1, 1]) railing(A, F, d * (hw - 0.12), 0, L, 1.1, FENCE, 0.12);
+    } else {
+      const w = 1.5; ext(B, F, D0, D1, rect(-w, w, -0.14, 0, CON, STEP)); for (const q of [-w + 0.1, w - 0.1]) ext(A, F, D0, D1, rect(q - 0.08, q + 0.08, -0.55, -0.1, BLUE)); for (const d of [-1, 1]) { railing(A, F, d * w, D0, D1, 1.15, BLUE); }
+      for (const [a, b] of [[0, D0], [D1, L]]) { if (b - a < 0.6) continue; const H = Math.abs(F.Y(b) - F.Y(a)), n = Math.max(1, Math.round(H / 0.17)), d = (b - a) / n; for (let i = 0; i < n; i++) { const s = a + i * d, y = Math.max(F.Y(s), F.Y(s + d)), p = F.P(s + d / 2, 0); setCut(true); B.box(p[0], y - 0.09, p[1], w * 2, 0.18, d + 0.02, Math.atan2(o.ux, o.uz), CON, i % 3 ? STEP : SNOW); setCut(false); } for (const d2 of [-1, 1]) { railing(A, F, d2 * w, a, b, 1.05, BLUE, 0.1); ext(A, F, a, b, rect(d2 * w - 0.06, d2 * w + 0.06, -0.4, 0.05, BLUE)); }
+        if (H > 3.4) { const m = (a + b) / 2, G = Math.min(gr(m, -1), gr(m, 1)); for (const q of [-1.2, 1.2]) pier(B, F, m, wall(0.3, q - 0.15, q + 0.15), G - 1, F.Y(m) - 0.3, COND); } } }
+    // supports
+    S.forEach((s, i) => { const end = i === 0 || i === S.length - 1, y = F.Y(s) - bot; if (foot) { const G = Math.min(gr(s, -1.2), gr(s, 1.2)); if (y - G < 0.4) return; for (const q of [-1.15, 1.15]) pier(B, F, s, wall(0.45, q - 0.22, q + 0.22), G - 1, y, CON); pier(B, F, s, wall(0.6, -1.5, 1.5), y - 0.35, y, CON); return; }
+      if (!end) { const G = Math.min(gr(s, -hw), gr(s, 0), gr(s, hw)); if (hw < 9) pier(B, F, s, wall(1.3, -hw + 0.3, hw - 0.3, 0.5), G - 1, y, CON); else { for (let q = -hw + 1.2; q <= hw - 1; q += (2 * hw - 2.4) / Math.round((2 * hw - 2.4) / 4.6)) pier(B, F, s, wall(0.9, q - 0.45, q + 0.45), G - 1, y - 0.7, CON); pier(B, F, s, wall(1.2, -hw + 0.3, hw - 0.3), y - 0.75, y, CON); } return; }
+      const d = i === 0 ? -1 : 1, c = rail ? STONE : CON; { const G = Math.min(gr(s, -hw), gr(s, 0), gr(s, hw)); pier(B, F, s + d * 0.5, wall(1.6, -hw, hw), G - 1.5, F.Y(s) - 0.35, c); }
+      for (const e of [-1, 1]) for (let k = 0; k < 7; k++) { const q0 = e * (hw + k * 2.2), q1 = e * (hw + (k + 1) * 2.2), t = q => Math.min(F.Y(s) - 0.2, Math.max(gr(s + d * 6, q), gr(s + d * 9, q)) + 0.35), T = t((q0 + q1) / 2), G = Math.min(gr(s, q0), gr(s, q1)); if (T - G < 0.5) break; const lo0 = Math.min(q0, q1), hi0 = Math.max(q0, q1), pc = F.P(s + d * 0.5, (q0 + q1) / 2); if (W.length && s + d < 0) break; pier(B, F, s + d * 0.55, wall(0.9, lo0 - 0.01, hi0 + 0.01), G - 1.2, T, k % 2 ? c : rail ? STONED : c); pier(B, F, s + d * 0.55, wall(1.1, lo0, hi0), T, T + 0.16, CON, 1, 1, SNOW); } });
+    done(g, [[A, steel], [B, conc]], o.cx, o.cz, L / 2); }
+  function overStep(x, z) { let b = null, bd = 900; for (const o of OV) if (!o.built) { const d = Math.hypot(o.cx - x, o.cz - z) - o.L / 2; if (d < bd) { bd = d; b = o; } } if (b) { b.built = true; buildOver(b); } }
+  let lit = null; return { lamps, update(x, z, on, under) { overStep(x, z); for (const b of grp) b.g.visible = !under && Math.hypot(b.x - x, b.z - z) < b.r + 1000; if (on !== lit) { lit = on; for (const h of heads) h.color.setHex(on ? 0xffe2b0 : 0x8a8d90); } } };
 }

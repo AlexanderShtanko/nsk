@@ -77,7 +77,7 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
     surface(p.x, p.z, sk); const g = W.terrG(p.x, p.z, 1.5), gx = g[0], gz = g[1]; if (s.fall > 0) { s.fall -= dt; f = r = 0; }
     const dh = angN(yaw - s.h), v0 = Math.hypot(s.vx, s.vz), rate = 3.4 / (1 + v0 * 0.12); const oh = s.h; s.h += clamp(dh, -rate * dt, rate * dt); s.turn = (s.h - oh) / Math.max(dt, 1e-3);
     const ux = -Math.sin(s.h), uz = -Math.cos(s.h), rx = -uz, rz = ux; let v = s.vx * ux + s.vz * uz, l = s.vx * rx + s.vz * rz; const slope = gx * ux + gz * uz, side = gx * rx + gz * rz;
-    s.slope = slope; s.side = side; s.surf = sk.k; const onSnow = sk.k !== 'road', mu = sk.k === 'snow' ? 0.045 : sk.k === 'ice' ? 0.02 : sk.k === 'road' ? 0.16 : 0.032;
+    s.slope = slope; s.side = side; s.surf = sk.k; const onSnow = sk.k !== 'road', mu = W.run && W.run(p.x, p.z) ? 0.014 : sk.k === 'snow' ? 0.038 : sk.k === 'ice' ? 0.02 : sk.k === 'road' ? 0.16 : 0.032;
     if (s.air < 0.06) {
       const plough = f < 0 ? -f : 0, vm = sprint ? 8.5 : 5.6; let a = -G0 * slope; s.push = 0;
       if (f > 0) { const w = Math.max(0, 1 - Math.max(0, v) / vm); a += (sprint ? 3.4 : 2.3) * f * w; s.push = v < vm ? f * (0.4 + 0.6 * w) : 0; if (slope > 0.02 && v < 1.5) { const climb = clamp(1.3 - slope * 1.8, 0.35, 1.2); if (v < climb) { v += (climb - v) * Math.min(1, dt * 5); a = Math.max(a, 0); } } }   // herringbone steps up a slope
