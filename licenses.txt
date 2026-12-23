@@ -1,0 +1,38 @@
+3D models used in this game (all modified: retextured, simplified, re-dressed)
+
+== People: Microsoft Rocketbox Avatar Library, https://github.com/microsoft/Microsoft-Rocketbox ==
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+== Cars ==
+Prius body and wheel photos: osrf/car_demo, https://github.com/osrf/car_demo - Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+Crossover: Autoware sample_vehicle_launch, https://github.com/autowarefoundation/sample_vehicle_launch - Apache License 2.0; markings removed
+Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache License 2.0; badges removed
+Hatchback: osrf/gazebo_models, Nathan Koenig, https://github.com/osrf/gazebo_models - CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+Sedan: Webots TeslaModel3, Cyberbotics, https://github.com/cyberbotics/webots - CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; badges removed
+
+== Code ==
+three.js r160 (vendor.js, gltf.js), https://github.com/mrdoob/three.js - MIT License, Copyright (c) 2010-2023 three.js authors (the MIT text above applies)
+
+== Map data ==
+OpenStreetMap contributors, https://www.openstreetmap.org/copyright - Open Database License (ODbL) 1.0
+Overture Maps Foundation, https://docs.overturemaps.org/attribution/
