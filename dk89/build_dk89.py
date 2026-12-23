@@ -276,8 +276,8 @@ def bay_window(f, u, b, fh, rng, S, wide=False):
         x = a + w + 0.05 if rng.random() < 0.5 else a - 0.85
         x = min(max(x, u + 0.05), u + b - 0.85)
         f.box(x, x + 0.8, z0 - 0.75, z0 - 0.2, 0.0, 0.30, 'frame', lin((0.85, 0.85, 0.83)), skip='k')
-    f.seam_v(u, 0, fh, seam_col(rng))
-    f.seam_h(u, u + b, 0, seam_col(rng))
+    f.seam_v(u, 0, fh, S.get('seam') or seam_col(rng))
+    f.seam_h(u, u + b, 0, S.get('seam') or seam_col(rng))
 
 
 def bay_stair(f, u, b, fh, rng, S):
@@ -343,7 +343,7 @@ def bay_loggia(f, u, b, fh, rng, S):
     f.rect(u + t, u + b - t, -0.16, 0.02, 0.0, 'conc', cc)    # торец плиты
     f.hor(u + t, u + b - t, 0.0, -R, 0, 1, 'conc', tone(cc, 0.6))
     f.hor(u + t, u + b - t, fh - 0.16, -R, 0, -1, 'conc', tone(cc, 0.7))
-    pc = tone(lin((0.84, 0.87, 0.90)), rng.uniform(0.85, 1.08))
+    pc = tone(S.get('rib') or lin((0.84, 0.87, 0.90)), rng.uniform(0.85, 1.08))
     f.box(u + 0.02, u + b - 0.02, -0.12, 1.02, 0.0, P, 'rib', pc, skip='')
     if rng.random() < 0.35:
         f.decal(u + 0.2, u + b - 0.2, -0.75, 0.0, rng.choice([0, 1, 3]), d=P + 0.004, a=rng.uniform(0.4, 0.9))
@@ -397,8 +397,11 @@ B9 = dict(
 BUILD = {
     # дом: A,B — концы уличной (главной) длинной стороны из OSM; depth — ширина корпуса
     '89': dict(B9, kind=9, floors=8, base=4.5, shops=True, annex=1.5),       # [SV] 8 жилых этажей над магазинами
-    '91': dict(B9, kind=9, floors=9, base=1.3, shops=False, annex=1.5,       # [SV] серый фасад, 9 жилых этажей
-               front_S=dict(B9['front_S'], wall='peb', wcol=lin((0.90, 0.90, 0.90)), ac=0.15)),
+    # [SV] 8 жилых этажей над пристроенным магазинным этажом; улица — светло-серая крашеная панель с жёлто-бурой шовной мастикой
+    # и тёмными ребристыми экранами лоджий, двор и торцы — серо-бежевая щебёночная панель
+    '91': dict(B9, kind=9, floors=8, base=4.5, shops='91', annex=1.5,
+               front_S=dict(B9['front_S'], wall='paint', wcol=lin((0.85, 0.86, 0.87)), ac=0.08, streak=0.45, seam=lin((0.56, 0.51, 0.41)), rib=lin((0.74, 0.725, 0.70)), log_glazed=0.93),
+               back_S=dict(B9['back_S'], wcol=lin((1.0, 0.965, 0.90)), bal_glazed=0.65)),
     # пятиэтажки: цвета по [SV]; раскладка пролётов — [ДОП] типовая для панельных пятиэтажек, с фото видны частично
     '87': dict(kind=5, sections=4, floors=5, base=1.0, fh=2.7, front='WBWSWW', back='WBWWBW',
                front_S=dict(wall='tile', wcol=lin((0.86, 0.74, 0.42)), w2=1.3, w3=1.9, wh=1.45, sill=0.85, bal_out=0.8),
@@ -519,7 +522,9 @@ def build(key):
             if ch == 'L':
                 fs.box(s * SL + u0, s * SL + u0 + w, top - 0.16, top - 0.02, -1.1, 0.22, 'conc', lin((0.7, 0.7, 0.68)), skip='k')
     # --- низ здания
-    if P['kind'] == 9 and P['shops']:
+    if P.get('shops') == '91':
+        ground_91(fs, fy, fa, fb, L, W, b, nb, ns, base, an, P, rng)
+    elif P['kind'] == 9 and P['shops']:
         ground_shops(fs, fy, fa, fb, L, W, b, nb, ns, base, an, P, rng)
     else:
         ground_res(fs, fy, fa, fb, L, W, b, nb, ns, base, P, rng)
@@ -607,6 +612,95 @@ def ground_shops(fs, fy, fa, fb, L, W, b, nb, ns, base, an, P, rng):
     fb.rect(W - 4.2, W - 0.8, zf0 + 0.3, zf0 + 1.0, 0.03, 'plate', WHITE, [(0.3, 0.0), (0.7, 0.0), (0.7, 0.125), (0.3, 0.125)])
 
 
+def ground_91(fs, fy, fa, fb, L, W, b, nb, ns, base, an, P, rng):
+    """[SV] Пристроенный первый этаж дома 91: слева белый профлист с красными полосами («Магнит», панорама 2021 г.), дальше зелёный пояс,
+    синий пояс и витрины «Ленты», у северо-восточного угла — глухая щебёночная стена с узкими окнами под потолком. Границы — по углам на панорамах, ±2 м."""
+    PR, z1, zt = an, 3.95, 4.42
+    RED, GREEN, BLUE = lin((0.74, 0.16, 0.18)), lin((0.18, 0.66, 0.27)), lin((0.09, 0.15, 0.74))
+    PW, alu = lin((0.93, 0.93, 0.92)), lin((0.86, 0.87, 0.88))
+    brown = lin((1.0, 0.89, 0.79))
+    UV = lambda x0, y0, x1, y1: [(x0 / 1024 + .002, 1 - y1 / 1024 + .002), (x1 / 1024 - .002, 1 - y1 / 1024 + .002), (x1 / 1024 - .002, 1 - y0 / 1024 - .002), (x0 / 1024 + .002, 1 - y0 / 1024 - .002)]
+    # профлист и цоколь
+    for a, c, col in ((0, 53.5, RED), (53.5, 80, GREEN)):
+        fs.rect(a, c, 0, 0.3, PR + 0.03, 'conc', lin((0.55, 0.55, 0.54)))
+        fs.rect(a, c, 0.3, 0.75, PR + 0.02, 'flat', col)
+        fs.rect(a, c, 0.75, 3.2, PR, 'flat', PW)
+        k = a + 0.25
+        while k < c - 0.1:                                    # гофр профлиста
+            fs.box(k, k + 0.11, 0.75, 3.2, PR, PR + 0.035, 'flat', tone(PW, 0.93), skip='ktb')
+            k += 0.5
+        fs.box(a, c, 3.2, z1, PR - 0.05, PR + 0.12, 'flat', col, skip='k')
+    # «Лента»: синий пояс, витрины с белыми рамами
+    fs.box(80, L, 3.05, z1, PR - 0.05, PR + 0.15, 'flat', BLUE, skip='k')
+    fs.rect(80, 110, 0, 0.55, PR, 'conc', lin((0.62, 0.62, 0.60)))
+    for k in range(4):
+        fs.rect(80 + 7.5 * k, 87.5 + 7.5 * k, 0.55, 3.05, PR - 0.10, 'plate', (0.6, 0.6, 0.6), UV(0, 512, 1024, 896))
+    fs.rect(80, 110, 0.55, 3.05, PR - 0.06, 'lglass')
+    for k in range(21):
+        x = 80 + 1.5 * k
+        fs.box(x - 0.04, x + 0.04, 0.55, 3.05, PR - 0.10, PR, 'flat', alu, skip='kbt')
+    fs.box(80, 110, 2.3, 2.37, PR - 0.10, PR, 'flat', alu, skip='k')
+    fs.box(80, 110, 0.55, 0.62, PR - 0.10, PR + 0.03, 'flat', alu, skip='k')
+    fs.rect(110, 115, 0.45, 3.05, PR + 0.03, 'flat', PW)
+    fs.rect(112.9, 114.7, 0.5, 3.0, PR + 0.05, 'plate', WHITE, UV(0, 128, 256, 512))
+    fs.rect(110, 115, 0, 0.45, PR + 0.03, 'conc', lin((0.6, 0.6, 0.58)))
+    # вход в магазин: ступени, козырёк
+    fs.box(101, 107, 0, 0.45, PR, PR + 1.5, 'conc', lin((0.62, 0.62, 0.6)), skip='kb')
+    fs.box(101.6, 106.4, 0, 0.22, PR + 1.5, PR + 1.9, 'conc', lin((0.6, 0.6, 0.58)), skip='kb')
+    fs.box(100.7, 107.3, 2.86, 3.04, PR, PR + 1.7, 'flat', BLUE, skip='k')
+    for x in (103.05, 104.55):
+        fs.box(x, x + 1.35, 0.5, 2.6, PR - 0.02, PR + 0.02, 'flat', alu, skip='k')
+        fs.rect(x + 0.1, x + 1.25, 0.7, 2.5, PR + 0.03, 'flat', lin((0.16, 0.19, 0.22)))
+    # глухая стена у угла
+    ops = [(116.4 + 2.95 * k, 118.0 + 2.95 * k, 2.2, 2.85) for k in range(5)]
+    fs.wall(115, L, 0, 3.05, ops, 'peb', brown, d=PR)
+    for a, c, e, g in ops:
+        fs.window(a, c, e, g, rng, 2, 'peb', brown, d=PR, lit=0.3)
+    # наклонная металлическая кровля пристройки, пояс до жилых этажей
+    fs.mb.quad([fs.p(0, z1, PR + 0.15), fs.p(L, z1, PR + 0.15), fs.p(L, zt, 0.24), fs.p(0, zt, 0.24)], fs.n + UP, 'flat', lin((0.86, 0.88, 0.90)))
+    fs.rect(0, L, z1, base, 0.0, 'paint', P['front_S']['wcol'])
+    fs.side(0, 0, z1, 0, PR, -1, 'flat', PW)
+    fs.side(L, 0, z1, 0, PR, 1, 'peb', brown)
+    for u, sg in ((0, -1), (L, 1)):
+        fs.mb.quad([fs.p(u, z1, 0), fs.p(u, z1, PR + 0.15), fs.p(u, zt, 0.24), fs.p(u, zt, 0)], fs.u * sg, 'flat', PW)
+    # вывески
+    def board(a, c, e, g, d, uv):
+        fs.box(a, c, e, g, d - 0.12, d, 'flat', PW, skip='k')
+        fs.rect(a + 0.02, c - 0.02, e + 0.02, g - 0.02, d + 0.01, 'plate', WHITE, UV(*uv))
+    board(8.6, 13.2, 3.1, 4.25, PR + 0.32, (0, 0, 512, 128))
+    board(101.6, 106.4, 3.08, 4.28, PR + 0.34, (512, 0, 1024, 128))
+    # крыльцо с навесом у юго-западного угла
+    fs.box(0.2, 4.2, 2.7, 3.05, PR, PR + 1.7, 'conc', lin((0.80, 0.80, 0.78)), skip='k')
+    for x in (0.3, 3.8):
+        fs.box(x, x + 0.3, 0, 2.7, PR + 1.3, PR + 1.6, 'conc', lin((0.80, 0.80, 0.78)), skip='kbt')
+    fs.box(0.2, 4.2, 0, 0.3, PR, PR + 1.7, 'conc', lin((0.6, 0.6, 0.58)), skip='kb')
+    fs.box(1.3, 3.1, 0.3, 2.45, PR, PR + 0.06, 'flat', lin((0.90, 0.90, 0.89)), skip='k')
+    fs.rect(2.17, 2.23, 0.3, 2.45, PR + 0.07, 'flat', lin((0.45, 0.45, 0.45)))
+    # двор: щебёночный цоколь, окна подсобок, подъезды
+    si = P['back'].find('S')
+    pw = lin((0.95, 0.85, 0.76))
+    for s in range(ns):
+        for k in range(nb):
+            u = (s * nb + k) * b
+            if k == si:
+                fy.rect(u, u + b, 0, base, 0, 'paint', lin((0.80, 0.79, 0.76)))
+                entrance(fy, u + b / 2, b, rng, kiosk=False)
+            else:
+                fy.wall(u, u + b, 0, 3.6, [(u + 0.7, u + b - 0.7, 1.5, 2.9)], 'peb', pw)
+                fy.window(u + 0.7, u + b - 0.7, 1.5, 2.9, rng, 2, 'peb', pw)
+                fy.rect(u, u + b, 3.6, base, 0, 'conc', lin((0.72, 0.71, 0.68)))
+            fy.seam_v(u, 0, base, seam_col(rng))
+    # торцы
+    for fe in (fa, fb):
+        fe.rect(0, W, 0, 3.6, 0.03, 'peb', pw)
+        fe.rect(0, W, 3.6, base, 0.03, 'conc', lin((0.72, 0.71, 0.68)))
+    BLK = lin((0.14, 0.13, 0.13))                             # [SV] вход в клуб «Цитадель Силы» в юго-западном торце, у двора
+    fa.box(0.3, 5.4, 0, 3.5, 0.03, 0.12, 'flat', BLK, skip='kb')
+    fa.box(0.95, 4.75, 0.05, 3.1, 0.12, 0.18, 'flat', lin((0.80, 0.16, 0.18)), skip='kb')
+    fa.rect(1.1, 4.6, 0.1, 3.0, 0.19, 'plate', WHITE, UV(256, 128, 640, 512))
+    fb.rect(W - 2.2, W - 1.0, 4.9, 5.6, 0.03, 'plate', WHITE, UV(640, 128, 768, 256))
+
+
 def ground_res(fs, fy, fa, fb, L, W, b, nb, ns, base, P, rng):
     """Жилой первый этаж (дом 91 и пятиэтажки): цоколь и подъезды. Сторона подъездов — см. BUILD."""
     pc = lin((0.42, 0.42, 0.41))
@@ -666,6 +760,10 @@ def environment():
 
 # камеры: (имя, позиция x,y,z, цель x,y,z, фокусное мм). Первые четыре стоят в точках панорам Street View.
 CAMS = [
+    ('08_91_street', (125.0, 69.0, 2.5), (100.0, 100.0, 14.0), 17),
+    ('09_91_ne', (206.0, 134.0, 2.5), (186.0, 156.0, 8.0), 15),
+    ('10_91_sw', (68.0, 88.0, 2.5), (84.0, 100.0, 7.0), 14),
+    ('11_91_yard', (61.0, 111.0, 2.5), (120.0, 135.0, 12.0), 16),
     ('01_street_front', (23.0, 10.0, 2.5), (5.0, 45.0, 13.0), 14),
     ('02_street_along', (55.6, 35.5, 2.5), (-10.0, 20.0, 12.0), 16),
     ('03_yard', (1.6, 51.1, 2.5), (30.0, 62.0, 9.0), 13),
