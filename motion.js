@@ -8,7 +8,7 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
   function surface(x, z, o = S) {
     const n = W.nearestEdge(x, z, 14, e => e.cls < 14); let k = 'snow';
     if (n && n.d < n.e.w / 2 + 0.5) k = n.e.cls <= 3 ? 'road' : n.e.cls <= 7 ? 'lane' : 'path'; else if (W.inSquare(x, z)) k = 'path';
-    o.k = k; o.dv = 0;
+    if (W.deck) k = W.deck(x, z) || k; o.k = k; o.dv = 0;
     if (k === 'road') { o.mu = 0.64; o.rr = 0.014; o.rough = 0.004; } else if (k === 'lane') { o.mu = 0.46; o.rr = 0.02; o.rough = 0.012; } else if (k === 'path') { o.mu = 0.4; o.rr = 0.025; o.rough = 0.014; } else { o.mu = 0.4; o.rr = 0.075; o.dv = 0.045; o.rough = 0.045; }
     if (k !== 'road' && k !== 'snow' && 0.6 * W.iceN(x * 0.16, z * 0.16) + 0.4 * W.iceN(x * 0.45 + 17, z * 0.45 + 17) > 0.56) { o.mu = 0.17; o.k = 'ice'; }
     if (W.weather() === 2) o.mu *= 0.85; return o;
