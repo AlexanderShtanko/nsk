@@ -512,26 +512,35 @@ const snowGlint = (N, lamp) => `totalEmissiveRadiance += snowGlints(vWPos, ${N},
 // when looking towards the sun. Only direct light is boosted, so shadows keep their depth.
 // baked once: a 16 m tile of wind-packed snow (long ridges along the wind, ripples across it, lumps, crumbs): slope in RG, height in B
 const snowBumpTex = (() => { const N = 512, H = new Float32Array(N * N), D = new Uint8Array(N * N * 4), T = 16, lat = (n, m, sd) => { const r = mulberry(sd), a = new Float32Array(n * m); for (let i = 0; i < a.length; i++) a[i] = r(); return (u, v) => { u = ((u % n) + n) % n; v = ((v % m) + m) % m; const i = u | 0, j = v | 0, i1 = (i + 1) % n, j1 = (j + 1) % m; let f = u - i, g = v - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const p = a[j * n + i], q = a[j1 * n + i]; return (p + (a[j * n + i1] - p) * f) * (1 - g) + (q + (a[j1 * n + i1] - q) * f) * g; }; };
-  const W = lat(6, 6, 11), A = lat(5, 17, 12), R = lat(37, 10, 13), M = lat(22, 22, 14), F = lat(85, 85, 15); let lo = 9, hi = -9;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, w = W(u * 6, v * 6); let a = A(u * 5, v * 17 + w * 1.9); a = a * a * (3 - 2 * a); const h = 0.17 * a + 0.045 * R(u * 37 + w * 2.6, v * 10) + 0.05 * M(u * 22, v * 22) + 0.02 * F(u * 85, v * 85); H[y * N + x] = h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  const W = lat(6, 6, 11), A = lat(5, 17, 12), R = lat(37, 10, 13), M = lat(22, 22, 14), F = lat(85, 85, 15), Q = lat(47, 47, 16), Z = lat(230, 230, 17); let lo = 9, hi = -9;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, w = W(u * 6, v * 6); let a = A(u * 5, v * 17 + w * 1.9); a = a * a * (3 - 2 * a); const m = M(u * 22, v * 22), f = F(u * 85, v * 85), pt = Q(u * 47, v * 47), h = 0.12 * a + 0.022 * R(u * 37 + w * 2.6, v * 10) + 0.06 * m * m * (3 - 2 * m) + 0.026 * f + 0.011 * Z(u * 230, v * 230) - 0.05 * Math.max(0, pt - 0.8) * 5; /* the last term: pits left by snow fallen from branches */ H[y * N + x] = h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
   const e = 2 * T / N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x, gx = (H[y * N + (x + 1) % N] - H[y * N + (x + N - 1) % N]) / e, gy = (H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]) / e; D[k * 4] = Math.max(0, Math.min(255, (gx / 1.6 + 0.5) * 255)); D[k * 4 + 1] = Math.max(0, Math.min(255, (gy / 1.6 + 0.5) * 255)); D[k * 4 + 2] = (H[k] - lo) / (hi - lo) * 255; D[k * 4 + 3] = 255; }
-  const t = new THREE.DataTexture(D, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = isTouch ? 2 : 6; t.needsUpdate = true; return { value: t }; })();
-const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0;
+  const t = new THREE.DataTexture(D, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = isTouch ? 2 : 6; t.needsUpdate = true; return { value: t, amp: hi - lo }; })();
+const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0, snS = 1.0;
 #ifdef LOWQ
 #define SNB 1.7
+#define SNSTEP 3
 #else
 #define SNB 1.25
+#define SNSTEP 5
 #endif
+#define SNAMP ${snowBumpTex.amp.toFixed(4)}
   void snowBump(vec2 p, float d, float m, inout vec3 nv){ const vec2 w = vec2(0.86, 0.51); vec2 q = vec2(dot(p, w), dot(p, vec2(-w.y, w.x))) / 16.0; vec3 a = texture2D(tSB, q).xyz, b = texture2D(tSB, q * 0.37 + 0.31).xyz;   // two sizes laid over each other, so the tile does not repeat visibly
     float far = m * (1.0 - smoothstep(60.0, 130.0, d)); vec2 g = ((a.xy - 0.5) + (b.xy - 0.5) * 0.65) * 1.6; g = (w * g.x + vec2(-w.y, w.x) * g.y) * far * SNB;
     float cr = 1.0;
-#ifndef LOWQ
+    // a low sun: every ridge and lump throws its own little shadow (three steps towards the sun over the height map)
+    if (uSunDir.y > 0.02 && d < 60.0) { vec2 sd = uSunDir.xz / max(length(uSunDir.xz), 1e-3), sq = vec2(dot(sd, w), dot(sd, vec2(-w.y, w.x))) / 16.0; float tn = max(uSunDir.y / max(length(uSunDir.xz), 1e-3), 0.16), s = 0.0;
+      for (int i = 1; i < SNSTEP; i++) { float r = 0.09 * float(i * i); s = max(s, (texture2D(tSB, q + sq * r).z - a.z) * SNAMP * 1.7 - tn * r * 0.55); } snS = 1.0 - 0.62 * smoothstep(0.0, 0.035, s) * m * (1.0 - smoothstep(30.0, 60.0, d)); }
+#ifdef LOWQ
+    { float nr = m * (1.0 - smoothstep(5.0, 16.0, d)); if (nr > 0.0) { mat2 r1 = mat2(0.788, 0.616, -0.616, 0.788); vec3 c = texture2D(tSB, r1 * p * 0.31 + 0.17).xyz; g += (c.xy - 0.5) * r1 * 1.5 * nr; cr = mix(1.0, 0.76 + 0.48 * smoothstep(0.25, 0.75, c.z), nr); } }
+#else
     float nr = m * (1.0 - smoothstep(6.0, 18.0, d)); if (nr > 0.0) { mat2 r1 = mat2(0.788, 0.616, -0.616, 0.788), r2 = mat2(0.292, -0.956, 0.956, 0.292); vec2 wb = vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) * 0.5;   // turned and bent, so the grid of the tile never shows
-      vec3 c = texture2D(tSB, (r1 * p + wb) * 0.23 + 0.17).xyz, e = texture2D(tSB, (r2 * p + wb) * 0.83).xyz; g += ((c.xy - 0.5) * r1 * 0.75 + (e.xy - 0.5) * r2 * 0.55 * (1.0 - smoothstep(3.0, 8.0, d))) * 1.6 * nr; cr = mix(1.0, 0.72 + 0.56 * smoothstep(0.2, 0.75, c.z), nr); }   // crumbs and flakes of the surface under one's feet
+      vec3 c = texture2D(tSB, (r1 * p + wb) * 0.23 + 0.17).xyz, e = texture2D(tSB, (r2 * p + wb) * 0.83).xyz; g += ((c.xy - 0.5) * r1 * 0.75 + (e.xy - 0.5) * r2 * 0.55 * (1.0 - smoothstep(3.0, 8.0, d))) * 1.6 * nr; cr = mix(1.0, 0.70 + 0.60 * smoothstep(0.25, 0.75, c.z * 0.65 + e.z * 0.35), nr);
+      float gr = 1.0 - smoothstep(1.2, 4.5, d); if (gr > 0.0) { vec3 k = texture2D(tSB, (r1 * p) * 3.7 + 0.61).xyz; g += (k.xy - 0.5) * r1 * 0.9 * gr * m; cr *= mix(1.0, 0.86 + 0.28 * k.z, gr); } }   // crumbs and flakes of the surface under one's feet
 #endif
     vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); nv = normalize((viewMatrix * vec4(normalize(wn - vec3(g.x, 0.0, g.y)), 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far) * cr; }`;
 const snowGlow = k => `{ float ts = pow(max(dot(normalize(vWPos - cameraPosition + vec3(0.0, uTer.y, 0.0)), uSunDir), 0.0), 2.0), sk = ${k};
-  reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA), sk);
+  reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA) * snS, sk);
   vec3 sc = mix(vec3(0.60, 0.70, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(vec3(1.04, 0.99, 0.93) * dot(sc, vec3(0.3333)), sc, smoothstep(0.25, 0.85, uGlow)); reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
 #if NUM_DIR_LIGHTS > 0
   { float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.42, 0.68, 1.0) * 0.045 * uGlow * sk * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl)); }   // light that has travelled inside the snow comes out blue just past the edge of the sunlit side
@@ -583,7 +592,7 @@ function onIce(x, z) { if (0.6 * iceN(x * 0.16, z * 0.16) + 0.4 * iceN(x * 0.45 
 // Footways and pavements (the light vertex colours) get patches of trodden ice: dark, almost flat and very smooth, so the sky, the low sun and
 // the street lamps mirror in them; crumbs of snow lie on top and frost sparkles on the packed snow around.
 const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, depthWrite: false, metalness: 0 }), 'road', { scale: '0.1667', relief: '0.011', nStr: '(1.5 - 1.1 * sn) * (1.0 - 0.92 * ice)',
-  diffuse: 'float sn = smoothstep(0.2, 0.55, dot(vColor.rgb, vec3(0.333))); float rn = vn(vWPos.xz*0.3)*0.6 + vn(vWPos.xz*0.95)*0.4; diffuseColor.rgb *= mix(gA.rgb * 3.4, vec3(0.86 + 0.2 * gA.r), sn) * (0.82 + 0.3 * rn) * (0.55 + 0.45 * gO.r);' + `
+  diffuse: 'float snL = dot(vColor.rgb, vec3(0.333)), sn = smoothstep(0.2, 0.55, snL); if (snL > 0.125 && snL < 0.45) sn = smoothstep(0.17, 0.30, snL + 0.20 * (vn(vWPos.xz * 0.9) - 0.5) + 0.12 * (vnw(vWPos.xz * 4.0) - 0.5)) * 0.9; float rn = vn(vWPos.xz*0.3)*0.6 + vn(vWPos.xz*0.95)*0.4; diffuseColor.rgb *= mix(gA.rgb * 3.4, vec3(0.86 + 0.2 * gA.r), sn) * (0.82 + 0.3 * rn) * (0.55 + 0.45 * gO.r);' + `
     float pedw = smoothstep(0.455, 0.5, dot(vColor.rgb, vec3(0.333))), ice = 0.0;
     if (pedw > 0.01) { float ic = 0.6 * iceN(vWPos.xz * 0.16) + 0.4 * iceN(vWPos.xz * 0.45 + 17.0) + 0.07 * (vnw(vWPos.xz * 1.7) - 0.5); ice = pedw * smoothstep(0.50, 0.58, ic);
       ice *= 1.0 - 0.8 * smoothstep(0.60, 0.82, vnw(vWPos.xz * 2.7 + 3.0)) - 0.5 * smoothstep(0.5, 0.75, vnw(vWPos.xz * 9.0));          // snow crumbs and dusting left on the ice
@@ -594,14 +603,23 @@ const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, de
     if (pedw > 0.01) totalEmissiveRadiance += snowGlints(vWPos, vec3(0.0, 1.0, 0.0), 0.0, uTime) * uSpark * 26.0 * pedw * (0.75 - 0.6 * ice);
 #endif
     if (uIce > 0.5 && ice > 0.01) { vec2 muv = (vWPos.xz - uMaskC) / ${SV_S.toFixed(1)} + 0.5; float lb = texture2D(uMask, muv).b * step(abs(muv.x - 0.5), 0.49) * step(abs(muv.y - 0.5), 0.49);   // lamp light mirrored by the ice
-      totalEmissiveRadiance += uLampCol * lb * lb * ice * (0.35 + 1.5 * smoothstep(0.45, 0.9, vnw(vWPos.xz * 11.0))); }` });
+      totalEmissiveRadiance += uLampCol * lb * lb * ice * (0.25 + 0.6 * smoothstep(0.35, 0.95, vnw(vWPos.xz * 11.0))); }` });
 { const base = matRoad.onBeforeCompile; matRoad.onBeforeCompile = sh => { base(sh); Object.assign(sh.uniforms, svU); sh.fragmentShader = 'uniform sampler2D uMask, tIce; uniform vec2 uMaskC; uniform vec3 uLampCol; uniform float uIce; float iceN(vec2 p){ return texture2D(tIce, (p + 0.5) / 64.0).r; }\n' + sh.fragmentShader; }; }
+// Zebras and stop lines: worn paint in the grain of the asphalt, and packed snow over it (see traffic.js for what the vertex colours mean)
+const matZebra = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'road', { scale: '0.1667', relief: '0.011', nStr: '(1.4 - 0.9 * zS)',
+  diffuse: `float zS = step(0.5, vColor.b), z1 = vn(vWPos.xz * 0.8 + 3.0), z2 = vnw(vWPos.xz * 2.6), z3 = vnw(vWPos.xz * 9.0), zr = clamp(vColor.r, 0.0, 1.0);
+    float zc = smoothstep(0.40, 0.66, z1 * 0.42 + z2 * 0.26 + z3 * 0.12 + zr * 0.44);   // where snow lies
+    float zw = smoothstep(0.24, 0.62, z3 * 0.45 + z2 * 0.25 + gA.r * 1.1);              // what the studs have left of the paint
+    diffuseColor.rgb = mix(vec3(0.44, 0.44, 0.425) * (0.72 + gA.r * 1.3), vec3(0.60, 0.615, 0.64) * (0.86 + 0.2 * z2 + 0.12 * z3), zS);
+    diffuseColor.a = mix((0.16 + 0.62 * zw) * (1.0 - 0.94 * zc), zc * 0.80 * smoothstep(0.0, 0.75, vColor.g + 0.3 * (z2 - 0.5)), zS);`,
+  rough: 'mix(gO.g, 0.85, zS)', light: snowGlow('zS') });
 const matAO = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
 const signMats = new Set(); let signEm = 1, envS = 1;
 const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,235,190,1)'); gr.addColorStop(0.25, 'rgba(255,200,120,.55)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
-const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffb468, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xf4f6ff, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 matPool.defines = { FOG_ADD: 1 };
-const matGlow = new THREE.PointsMaterial({ map: glowTex, size: 4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+const haloTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) { const t = i / 12; gr.addColorStop(t, `rgba(255,${230 - 60 * t | 0},${185 - 100 * t | 0},${(Math.exp(-t * 5.2) * (1 - t) * (1 - t * 0.3)).toFixed(4)})`); } g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+const matGlow = new THREE.PointsMaterial({ map: haloTex, size: 4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
 
 matGlow.defines = { FOG_ADD: 1 };
 // shop signs + storefront atlas
@@ -845,7 +863,7 @@ function svRedraw(cx, cz) {   // top-down mask around the camera
   for (let gx = g0; gx <= g1; gx++) for (let gz = h0; gz <= h1; gz++) { const l = roadGrid.get((gx + 512) * 2048 + gz + 512); if (!l) continue; for (const e of l) { if (seen.has(e)) continue; seen.add(e);
       const p = e.pts; g.lineWidth = (e.w + (e.cls <= 3 ? 5.6 : e.cls === 7 ? 4.6 : e.cls <= 6 ? 1.6 : 0.5)) * k; g.beginPath(); g.moveTo(X(p[0]), Z(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(X(p[i]), Z(p[i + 1])); g.stroke(); } }
   g.lineWidth = 3.1 * k; for (const p of svRails) { let on = false; for (let i = 0; i < p.length && !on; i += 2) on = Math.abs(p[i] - cx) < SV_S && Math.abs(p[i + 1] - cz) < SV_S; if (!on) continue; g.beginPath(); g.moveTo(X(p[0]), Z(p[1])); for (let i = 2; i < p.length; i += 2) g.lineTo(X(p[i]), Z(p[i + 1])); g.stroke(); }
-  g.lineCap = 'butt'; g.lineWidth = 4.4 * k; g.strokeStyle = '#920000'; for (const G of stopPts) if (!G.rail && Math.abs(G.cx - cx) < SV_S && Math.abs(G.cz - cz) < SV_S) { const o = -0.3; g.beginPath(); g.moveTo(X(G.cx - G.tx * 3.4 - G.tz * o), Z(G.cz - G.tz * 3.4 + G.tx * o)); g.lineTo(X(G.cx + G.tx * 3.4 - G.tz * o), Z(G.cz + G.tz * 3.4 + G.tx * o)); g.stroke(); } g.lineCap = 'round';   // stops are kept clear
+  g.lineCap = 'butt'; g.lineWidth = 4.4 * k; g.strokeStyle = '#920000'; for (const G of stopPts) if (!G.rail && Math.abs(G.cx - cx) < SV_S && Math.abs(G.cz - cz) < SV_S) { const o = -0.3; g.beginPath(); g.moveTo(X(G.cx - G.tx * 3.4 - G.tz * o), Z(G.cz - G.tz * 3.4 + G.tx * o)); g.lineTo(X(G.cx + G.tx * 3.4 - G.tz * o), Z(G.cz + G.tz * 3.4 + G.tx * o)); g.stroke(); } { const L = SV_S / 2 + 14; g.lineWidth = 3.6 * k; g.strokeStyle = '#b00000'; for (const q of TRF.zebs) if (Math.abs(q.x - cx) < L && Math.abs(q.z - cz) < L) { const h = q.w / 2 + 4.5; g.beginPath(); g.moveTo(X(q.x - q.nx * h), Z(q.z - q.nz * h)); g.lineTo(X(q.x + q.nx * h), Z(q.z + q.nz * h)); g.stroke(); } } g.lineCap = 'round';   // stops and crossings are kept clear
   g.fillStyle = '#c00000'; for (let i = 0; i < BENCH.length; i += 4) { const x = BENCH[i] + BENCH[i + 2] * 0.35, z = BENCH[i + 1] + BENCH[i + 3] * 0.35; if (Math.abs(x - cx) > SV_S / 2 + 2 || Math.abs(z - cz) > SV_S / 2 + 2) continue; g.beginPath(); g.ellipse(X(x), Z(z), 1.5 * k, 1.05 * k, Math.atan2(BENCH[i + 2], -BENCH[i + 3]), 0, 7); g.fill(); g.beginPath(); g.arc(X(BENCH[i] + BENCH[i + 2] * 2.5), Z(BENCH[i + 1] + BENCH[i + 3] * 2.5), 2.1 * k, 0, 7); g.fill(); }   // benches are dug out
   for (const P of PG) { if (Math.abs(P.x - cx) > SV_S / 2 + 14 || Math.abs(P.z - cz) > SV_S / 2 + 14) continue; const x = X(P.x), z = Z(P.z), r = 13.5 * k, gr = g.createRadialGradient(x, z, 0, x, z, r); gr.addColorStop(0, '#00b800'); gr.addColorStop(0.72, '#009000'); gr.addColorStop(1, '#000000'); g.fillStyle = gr; g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); }   // children tread the snow of a playground down
   g.fillStyle = '#f00'; for (const p of PLAZA) { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(X(p[i]), Z(p[i + 1])); g.fill(); }   // swept paving of Lenin Square
@@ -861,7 +879,7 @@ function svTrack(x0, z0, x1, z1, w, col) {   // trample the snow along a segment
 function updateSnowVol() { if (!snowVol) return; snowVol.visible = svOn && !player.metro; svU.uIce.value = snowVol.visible ? 1 : 0; if (snowIn) { snowIn.visible = snowVol.visible; snowIn.position.set(camera.position.x, 0, camera.position.z); } uSvHole.value = snowVol.visible && camera.position.y < 30 ? SV_R - 6 : 0; if (!snowVol.visible) return;
   const cell = SV_R * 2 / svSeg, cx = camera.position.x, cz = camera.position.z; snowVol.position.set(Math.round(cx / cell) * cell, 0, Math.round(cz / cell) * cell); svU.uSvCam.value.set(cx, cz);
   const c = svU.uMaskC.value, now = performance.now(); if (Math.abs(cx - c.x) > 20 || Math.abs(cz - c.y) > 20 || now - svAt > 5000) svRedraw(cx, cz); else if (svDirty && (frame & 7) === 0) { svU.uMask.value.needsUpdate = true; svDirty = false; }
-  svU.uLampCol.value.setRGB(1.0, 0.75, 0.5).multiplyScalar(glowOn ? 0.5 : 0); }
+  svU.uLampCol.value.setRGB(1.0, 0.66, 0.36).multiplyScalar(glowOn ? 0.62 : 0); }
 {
   const matW = new THREE.MeshStandardMaterial({ color: 0xa4bfd6, depthWrite: false }); matW.defines = { ...matW.defines, TER_OFF: 1 };   // every body of water is level
   for (const w of D.water) {
@@ -922,7 +940,7 @@ const SNOW = C(0xf4f7fb), ROOF_DARK = C(0x6a5a52), TRUNK = C(0x6e4a34), TRUNK2 =
 const ROAD_C = [0x585c66, 0x585c66, 0x5e626b, 0x666a73, 0x7e828b, 0x868a92, 0x9a9ea6, 0xa9adb5, 0xc3c7ce, 0xd0d4db, 0xd6d9df, 0xbfc3ca, 0xcdd1d8, 0xb9bcc2, 0x6f635b, 0x6f635b].map(C);
 const MARK = C(0xe4e4dc), TRACK_C = ROAD_C.map(c => c.clone().multiplyScalar(0.82)), SLUSH = C(0xaab0b9), CONCRETE = C(0x9a9a98), CANOPY = C(0x6c7178), STAIR = C(0xd4d2c8), LITWIN = C(0xffdc96), WOOD = C(0x7a5a3c), DOORS = [0x5a4a3c, 0x46525e, 0x6a3030].map(C), PG_C = [0x2f6fb5, 0xc0392b, 0xe0b030, 0x3f8f4f].map(C), BOARD = C(0xe6ecf3), BOARD_B = C(0x2f5fa5);
 
-function ribbon(acc, pts, w, y, col, withCaps) {
+function ribbon(acc, pts, w, y, col, withCaps, colR) {   // colR: another colour along the right edge
   const n = pts.length / 2, hw = w / 2; let plx, plz, prx, prz;
   for (let i = 0; i < n; i++) {
     const x = pts[i * 2], z = pts[i * 2 + 1]; let ax = 0, az = 0, bx = 0, bz = 0;
@@ -931,7 +949,7 @@ function ribbon(acc, pts, w, y, col, withCaps) {
     if (i === 0) { ax = bx; az = bz; } if (i === n - 1) { bx = ax; bz = az; }
     let nx = -(az + bz), nz = ax + bx; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
     const sc = hw / Math.max(0.5, nx * -az + nz * ax), lx = x + nx * sc, lz = z + nz * sc, rx = x - nx * sc, rz = z - nz * sc;
-    if (i > 0) { acc.tri(plx, y, plz, prx, y, prz, rx, y, rz, 0, 1, 0, col); acc.tri(plx, y, plz, rx, y, rz, lx, y, lz, 0, 1, 0, col); }
+    if (i > 0) { const c2 = colR || col; acc.tri(plx, y, plz, prx, y, prz, rx, y, rz, 0, 1, 0, col, c2, c2); acc.tri(plx, y, plz, rx, y, rz, lx, y, lz, 0, 1, 0, col, c2, col); }
     plx = lx; plz = lz; prx = rx; prz = rz;
   }
   if (withCaps) for (const i of [0, n - 1]) { const x = pts[i * 2], z = pts[i * 2 + 1]; for (let k = 0; k < 8; k++) { const a1 = k * Math.PI / 4, a2 = a1 + Math.PI / 4; acc.tri(x, y, z, x + Math.cos(a1) * hw, y, z + Math.sin(a1) * hw, x + Math.cos(a2) * hw, y, z + Math.sin(a2) * hw, 0, 1, 0, col); } }
@@ -945,44 +963,47 @@ function onOtherRoad(x, z, e, m, tx, tz) {   // tx,tz given: ways running parall
       for (let i = 1; i < n; i++) { const ax = p[i * 2 - 2], az = p[i * 2 - 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1; if (tx !== undefined && Math.abs(dx * tx + dz * tz) > 0.8 * Math.sqrt(L2)) continue; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - ax - dx * t, ez = z - az - dz * t; if (ex * ex + ez * ez < r2) return true; } } }
   return false;
 }
-const BANK_C = [new THREE.Color(0.93, 0.95, 0.99), C(0x8d8c8a), C(0xb4b7bc), new THREE.Color(0.86, 0.89, 0.94)];   // clean snow, kerb stone, road-dirty snow, packed snow
+const BANK_C = [new THREE.Color(0.93, 0.95, 0.99), C(0x8d8c8a), C(0xb4b7bc), new THREE.Color(0.93, 0.95, 0.99)];   // clean snow, kerb stone, road-dirty snow, packed snow
 // prof: [lateral offset from `off`, height, colour index, 1 = height varies with noise]
 function bankStrip(A, e, side, offs, prof, step, m, flat, par) {
   const n = Math.max(1, Math.round(e.len / step)), R = [], np = prof.length, w0 = prof[0][0], w1 = prof[np - 1][0], wm = (w0 + w1) / 2; if (!offs.length) offs = [offs];
   for (let i = 0; i <= n; i++) { const p = pointAt(e, e.len * i / n), nx = -p.tz * side, nz = p.tx * side; let r = { open: true, o: -1 };
     for (let o = 0; o < offs.length; o++) { const cx = p.x + nx * offs[o], cz = p.z + nz * offs[o];
-      if (solidAt(cx + nx * w0, cz + nz * w0) || solidAt(cx + nx * w1, cz + nz * w1) || inPassage(cx, cz) || !flat && stopZone(cx, cz) || onOtherRoad(cx + nx * wm, cz + nz * wm, e, m, par ? p.tx : undefined, p.tz)) continue;
+      if (solidAt(cx + nx * w0, cz + nz * w0) || solidAt(cx + nx * w1, cz + nz * w1) || inPassage(cx, cz) || !flat && (stopZone(cx, cz) || TRF.zebGap(cx, cz)) || onOtherRoad(cx + nx * wm, cz + nz * wm, e, m, par ? p.tx : undefined, p.tz)) continue;
       const h = hash2(Math.round(cx * 2), Math.round(cz * 2)); r = { cx, cz, nx, nz, open: false, o, k: 0.72 + 0.4 * h + 0.2 * hash2(cz, cx), j: (hash2(cz * 1.7, cx) - 0.5) * 0.3 }; break; }
     R.push(r); }
   for (let i = 0; i < n; i++) if (R[i].o !== R[i + 1].o) { if (i > 0 && !R[i - 1].open && R[i - 1].o === R[i].o) R[i + 1] = R[i + 1]; }
   if (flat) { for (let i = 0; i < n; i++) { const a = R[i], b = R[i + 1]; if (a.open || b.open || a.o !== b.o) continue; A.tri(a.cx + a.nx * w0, 0, a.cz + a.nz * w0, a.cx + a.nx * w1, 0, a.cz + a.nz * w1, b.cx + b.nx * w1, 0, b.cz + b.nz * w1, 0, 1, 0, flat); A.tri(a.cx + a.nx * w0, 0, a.cz + a.nz * w0, b.cx + b.nx * w1, 0, b.cz + b.nz * w1, b.cx + b.nx * w0, 0, b.cz + b.nz * w0, 0, 1, 0, flat); } return; }
   const N = []; for (let j = 0; j < np; j++) { let ax = 0, ay = 0; for (const q of [j - 1, j]) { if (q < 0 || q >= np - 1) continue; const dl = prof[q + 1][0] - prof[q][0], dy = prof[q + 1][1] - prof[q][1], l = Math.hypot(dl, dy) || 1; ax += -dy / l; ay += dl / l; } const l = Math.hypot(ax, ay) || 1; N.push([ax / l, ay / l]); }
-  const V = (r, j, tp) => { const q = prof[j], d = q[0] + (q[3] ? r.j : 0), y = q[1] * (q[3] ? r.k * tp : Math.min(1, tp * 2)), c = BANK_C[q[2]]; A.p.push(r.cx + r.nx * d, y, r.cz + r.nz * d); A.n.push(r.nx * N[j][0], N[j][1], r.nz * N[j][0]); A.c.push(c.r, c.g, c.b); };
+  const V = (r, j, tp) => { const q = prof[j], d = wm + (q[0] - wm) * (0.25 + 0.75 * tp) + (q[3] ? r.j : 0), y = q[1] * (q[3] ? r.k * tp : Math.min(1, tp * 2)), c = BANK_C[q[2]]; A.p.push(r.cx + r.nx * d, y, r.cz + r.nz * d); A.n.push(r.nx * N[j][0], N[j][1], r.nz * N[j][0]); A.c.push(c.r, c.g, c.b); };
   const sub = !isTouch && step >= 5 ? 4 : 1, L = (a, b, t) => { const q = {}; for (const k of ['cx', 'cz', 'nx', 'nz', 'k', 'j']) q[k] = a[k] + (b[k] - a[k]) * t; return q; };
   const brk = (i, j) => j < 0 || j > n ? false : R[j].open || R[j].o !== R[i].o;
   for (let i = 0; i < n; i++) { const a = R[i], b = R[i + 1]; if (a.open || b.open || a.o !== b.o) continue;
-    const ta = brk(i, i - 1) ? 0.25 : 1, tb = brk(i + 1, i + 2) ? 0.25 : 1;
-    for (let h = 0; h < sub; h++) { const c = h ? L(a, b, h / sub) : a, d = h + 1 < sub ? L(a, b, (h + 1) / sub) : b, tc = h ? 1 : ta, td = h + 1 < sub ? 1 : tb; for (let j = 0; j < np - 1; j++) { V(c, j, tc); V(c, j + 1, tc); V(d, j + 1, td); V(c, j, tc); V(d, j + 1, td); V(d, j, td); } } }
+    const ta = brk(i, i - 1) || i === 0 ? 0 : 1, tb = brk(i + 1, i + 2) || i === n - 1 ? 0 : 1;
+    for (let h = 0; h < sub; h++) { const c = h ? L(a, b, h / sub) : a, d = h + 1 < sub ? L(a, b, (h + 1) / sub) : b, tc = Math.sqrt(ta + (tb - ta) * h / sub), td = Math.sqrt(ta + (tb - ta) * (h + 1) / sub);   // the ends run out to nothing
+      for (let j = 0; j < np - 1; j++) { V(c, j, tc); V(c, j + 1, tc); V(d, j + 1, td); V(c, j, tc); V(d, j + 1, td); V(d, j, td); } } }
 }
 const PROF_KERB = [[0, 0, 1, 0], [0.02, 0.15, 1, 0], [0.12, 0.3, 2, 1], [0.34, 0.36, 0, 1], [0.62, 0, 0, 0]];
 const PROF_KERB_S = [[0, 0, 1, 0], [0.02, 0.12, 1, 0], [0.16, 0.22, 2, 1], [0.48, 0, 0, 0]];
-const PROF_BANK = [[-1.5, 0, 3, 0], [-0.85, 0.36, 0, 1], [-0.25, 0.8, 0, 1], [0.5, 0.56, 0, 1], [1.1, 0.24, 0, 1], [1.75, 0, 0, 0]];
-const PROF_PATH = [[-0.5, 0, 3, 0], [-0.1, 0.24, 0, 1], [0.3, 0.3, 0, 1], [0.75, 0, 0, 0]];
-const PROF_BANK_S = [[-0.8, 0, 3, 0], [-0.3, 0.42, 0, 1], [0.25, 0.5, 0, 1], [0.85, 0, 0, 0]];
+const PROF_BANK = [[-1.6, -0.02, 3, 0], [-0.95, 0.36, 0, 1], [-0.52, 0.66, 0, 1], [-0.12, 0.75, 0, 1], [0.28, 0.68, 0, 1], [0.7, 0.46, 0, 1], [1.1, 0.24, 0, 1], [1.95, -0.22, 0, 0]];
+const PROF_PATH = [[-0.5, 0, 3, 0], [-0.1, 0.24, 0, 1], [0.3, 0.3, 0, 1], [0.95, -0.2, 0, 0]];
+const PROF_BANK_S = [[-0.8, 0, 3, 0], [-0.3, 0.42, 0, 1], [0.25, 0.5, 0, 1], [1.05, -0.22, 0, 0]];
 // Roadside snowbanks: the same snow as the ground (texture, grain, sparkle, glow), shaded with their own slopes; their height is uneven and the
 // side facing the road is spattered with grey slush.
 const matBank = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, side: THREE.DoubleSide }), 'snow', { scale: '0.25', relief: '0.0', nStr: '1.3',
   diffuse: `float n = vn(vWPos.xz*0.05)*0.62 + vn(vWPos.xz*0.19)*0.38; diffuseColor.rgb *= gA.rgb * 1.25 * (0.86 + 0.18*n) * (0.55 + 0.45 * gO.r);
-    float bd = (1.0 - smoothstep(0.08, 0.45 + 0.25 * vnw(vWPos.xz * 0.8), vWPos.y)) * (0.45 + 0.55 * vnw(vWPos.xz * 2.1 + 5.0)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.64, 0.62), bd * 0.75);
+    float bd = (1.0 - smoothstep(0.08, 0.45 + 0.25 * vnw(vWPos.xz * 0.8), vWPos.y)) * (0.45 + 0.55 * vnw(vWPos.xz * 2.1 + 5.0));
+    vec2 bmU = (vWPos.xz - uMaskC) / ${SV_S.toFixed(1)} + 0.5; float bmI = step(0.01, bmU.x) * step(bmU.x, 0.99) * step(0.01, bmU.y) * step(bmU.y, 0.99); vec3 bm = texture2D(uMask, bmU).rgb; bankL = bm.b * bmI;
+    bd *= mix(1.0, smoothstep(0.02, 0.3, bm.r), bmI); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.9, 1.0), smoothstep(0.42, 0.7, n)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.64, 0.62), bd * 0.75);
     diffuseColor.rgb *= mix(vec3(0.80, 0.86, 1.0), vec3(1.0), smoothstep(0.75, 0.99, vBN.y));`,
   rough: 'gO.g', light: snowGlow('0.8'),
-  emissive: snowGlint('vBN', '0.0') });
-{ const base = matBank.onBeforeCompile; matBank.onBeforeCompile = sh => { base(sh);
+  emissive: snowGlint('vBN', 'bankL') + ' totalEmissiveRadiance += uLampCol * bankL * diffuseColor.rgb;' });
+{ const base = matBank.onBeforeCompile; matBank.onBeforeCompile = sh => { base(sh); Object.assign(sh.uniforms, svU);
     sh.vertexShader = 'varying vec3 vBN;\n' + NOISE + '\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vBN = normalize(mat3(modelMatrix) * objectNormal); if (vBN.y < 0.0) vBN = -vBN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 bw = (modelMatrix * vec4(position, 1.0)).xz; float bk = smoothstep(0.14, 0.34, position.y); transformed.y *= mix(1.0, 0.28 + 0.95 * vn(bw * 0.31) + 0.75 * vnw(bw * 0.95), bk); transformed.xz += ((vec2(vn(bw * 0.27 + 7.0), vn(bw * 0.27 + 31.0)) - 0.5) * 1.1 + (vec2(vnw(bw * 1.3 + 3.0), vnw(bw * 1.3 + 13.0)) - 0.5) * 0.35) * bk; }');
-    sh.fragmentShader = 'varying vec3 vBN;\n' + sh.fragmentShader.replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vBN) + vec3(gN.x, 0.0, gN.y) * 0.9), 0.0)').replace("snowGlints(vWPos, vBN,", "snowGlints(vWPos, normalize(vBN),")
-      .replace('#include <emissivemap_fragment>', '#ifdef LOWQ\n normal = normalize((viewMatrix * vec4(slN(normalize(normalize(vBN) + vec3(0.0, 1.1, 0.0)), vWPos.xz), 0.0)).xyz);\n#endif\n snowBump(vWPos.xz + vWPos.y * vec2(1.1, -1.3), gDist, 1.15, normal);\n#include <emissivemap_fragment>'); }; }
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 bw = (modelMatrix * vec4(position, 1.0)).xz; float bk = smoothstep(0.14, 0.34, position.y); transformed.y *= mix(1.0, 0.42 + 0.52 * vn(bw * 0.23) + 0.42 * vnw(bw * 0.8), bk); transformed.xz += ((vec2(vn(bw * 0.27 + 7.0), vn(bw * 0.27 + 31.0)) - 0.5) * 1.1 + (vec2(vnw(bw * 1.3 + 3.0), vnw(bw * 1.3 + 13.0)) - 0.5) * 0.35) * bk; }');
+    sh.fragmentShader = 'varying vec3 vBN; float snB = 1.0, bankL = 0.0; uniform sampler2D uMask; uniform vec2 uMaskC; uniform vec3 uLampCol;\n' + sh.fragmentShader.replace('void main() {', 'float bkN(vec2 p) { float a = vnw(p * 1.35), b = vnw(p * 3.4 + 5.0), c = vnw(p * 8.5 + 9.0); return a * a * 0.9 + b * b * 0.42 + c * 0.13; }\nvoid main() {').replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vBN) + vec3(gN.x, 0.0, gN.y) * 0.9), 0.0)').replace("snowGlints(vWPos, vBN,", "snowGlints(vWPos, normalize(vBN),")
+      .replace('#include <emissivemap_fragment>', '#ifdef LOWQ\n normal = normalize((viewMatrix * vec4(slN(normalize(normalize(vBN) + vec3(0.0, 1.1, 0.0)), vWPos.xz), 0.0)).xyz);\n#endif\n { float cd = 1.0 - smoothstep(35.0, 70.0, gDist); if (cd > 0.0) { vec2 bp = vWPos.xz + vWPos.y * vec2(0.3, -0.35); float n0 = bkN(bp), ex = 0.07; vec2 bg = vec2(bkN(bp + vec2(ex, 0.0)) - n0, bkN(bp + vec2(0.0, ex)) - n0) / ex;   // thrown up by a plough: clods and lumps\n        vec3 bn = normalize((vec4(normal, 0.0) * viewMatrix).xyz); normal = normalize((viewMatrix * vec4(normalize(bn - vec3(bg.x, 0.0, bg.y) * 0.17 * cd), 0.0)).xyz); snB = mix(1.0, 0.74 + 0.36 * smoothstep(0.3, 1.1, n0), cd); } }\n snowBump(vWPos.xz + vWPos.y * vec2(0.3, -0.35), gDist, 0.8, normal); snS *= snB;\n#include <emissivemap_fragment>'); }; }
 function offsetPts(pts, off) {
   const n = pts.length / 2, o = new Float32Array(pts.length);
   for (let i = 0; i < n; i++) { const x = pts[i * 2], z = pts[i * 2 + 1]; let ax = 0, az = 0, bx = 0, bz = 0;
@@ -1165,7 +1186,7 @@ function* chunkSteps(ch) {
     const cls = e.cls, col = ROAD_C[cls];
     if (cls >= 8) { ribbon(r1, e.pts, e.w, 0, col, false); if (cls >= 14) { ribbon(r1, e.pts, 0.16, 0, TYRE, false); } }
     else if (cls >= 4) ribbon(r2, e.pts, e.w, 0, col, true);
-    else { ribbon(r3, e.pts, e.w, 0, col, true); for (const sd of [-1, 1]) ribbon(r3b, offsetPts(e.pts, sd * (e.w / 2 - 0.5)), 1.0, 0, SLUSH, false); }
+    else { ribbon(r3, e.pts, e.w, 0, col, true); for (const sd of [-1, 1]) ribbon(r3b, offsetPts(e.pts, sd * (e.w / 2 - 0.8)), 1.6, 0, sd > 0 ? SLUSH : col, false, sd > 0 ? col : SLUSH); }
     if (cls >= 4 && cls <= 7 && e.len > 6) for (const of of (cls >= 6 ? [-0.8, 0.8] : [-2.3, -0.9, 0.9, 2.3])) ribbon(r2b, offsetPts(e.pts, of), 0.5, 0, TRACK_C[cls], false);
     // lamps along bigger streets
     if (cls <= 4 && e.len > 12) { const step = cls <= 3 ? 42 : 60; let side = rnd() < 0.5 ? 1 : -1; for (let s = rnd() * step; s < e.len; s += step) { const p = pointAt(e, s), off = (e.w / 2 + 1.2) * side, lx = p.x - p.tz * off, lz = p.z + p.tx * off; if (cls <= 3 && !e.one) side = -side; if (solidAt(lx, lz) || ovAt(lx, lz, 2, 2)) continue; prop.cyl(lx, 0, lz, 8, 0.085, POLE, 7); pool(lx + p.tz * side * 0.8, lz - p.tx * side * 0.8, 9.5); prop.box(lx + p.tz * side * 0.8, 8, lz - p.tx * side * 0.8, 0.5, 0.14, 0.5, 0, POLE); lamps.push(lx + p.tz * side * 0.8, 7.8, lz - p.tx * side * 0.8); } }
@@ -1362,9 +1383,12 @@ const blobTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 3
 const matBlob = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, fog: false }), blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); blobGeo.translate(0, 0.025, 0);
 function blob(sx, sz) { const m = new THREE.Mesh(blobGeo, matBlob); m.scale.set(sx, 1, sz); m.renderOrder = 3.9; return m; }
 const matLights = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-const beamTex = canvasTex(64, 128, (g) => { const gr = g.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,240,200,.55)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(20, 128); g.lineTo(44, 128); g.lineTo(64, 0); g.lineTo(0, 0); g.fill(); });
+const beamTex = canvasTex(64, 128, (g, W, H) => { const I = g.createImageData(W, H);   // dipped beam on the road: two soft lobes that widen and fade ahead of the car, without an edge
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const f = 1 - (y + 0.5) / H, u = (x + 0.5) / W * 2 - 1; let v = 0; for (const c of [-0.17, 0.17]) { const w = 0.10 + 0.27 * Math.sqrt(f), d = (u - c * (1 + 0.5 * f)) / w; v += Math.exp(-d * d); }
+    const e = Math.min(1, Math.min((1 - Math.abs(u)) / 0.18, (1 - f) / 0.3)), a = v * 0.34 * Math.min(1, f / 0.09) * Math.exp(-f * 2.1) * Math.max(0, e), k = (y * W + x) * 4; I.data[k] = 255; I.data[k + 1] = 238; I.data[k + 2] = 205; I.data[k + 3] = Math.min(255, a * 255); }
+  g.putImageData(I, 0, 0); });
 const matBeam = new THREE.MeshBasicMaterial({ map: beamTex, opacity: 0.55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-const beamGeo = new THREE.PlaneGeometry(5, 13); beamGeo.rotateX(-Math.PI / 2); beamGeo.rotateY(Math.PI); beamGeo.translate(0, 0.04, 8.6);
+const beamGeo = new THREE.PlaneGeometry(8, 18, 1, 4); beamGeo.rotateX(-Math.PI / 2); beamGeo.rotateY(Math.PI); beamGeo.translate(0, 0.04, 10.9);
 // children: 0 body, 1 + 2 axles, 3 contact shadow, 4 light on the road, 5 plates
 function makeCar(v, ci, col) { const V = CARV[v], g = new THREE.Group(), c = col || (v === 4 && ci % 3 ? PAL_CAR[0] : PAL_CAR[ci % PAL_CAR.length]), ck = 'c' + c.getHexString(), M = [[LAMP_ON, 'd'], [LAMP_BRK, 'b']].map(([l, k]) => [carMat(v, false, c, l, ck + k), carMat(v, true, c, l, ck + k)]);
   const b = new THREE.Mesh(V.H, M[0][0]); b.castShadow = b.receiveShadow = true; g.add(b); for (const z of V.e.wz) { const w = new THREE.Mesh(V.ax, M[0][0]); w.position.set(0, V.e.r, z); w.castShadow = true; g.add(w); }
@@ -1402,11 +1426,15 @@ function makePed(k) { const g = new THREE.Group(), m = pedMesh(k, 'L'); m.castSh
 // ------------------------------------------------------------------ agents (traffic + pedestrians)
 const benchBox = (p, x, z, nx, nz) => { const y = Math.atan2(nx, nz); p.box(x, 0.47, z, 1.6, 0.06, 0.42, y, WOOD, WOOD); p.box(x - nx * 0.2, 0.78, z - nz * 0.2, 1.6, 0.26, 0.05, y, WOOD, SNOW); for (const s of [-0.62, 0.62]) p.box(x + nz * s, 0.32, z - nx * s, 0.07, 0.8, 0.4, y, POLE); };
 const agents = [], ENT = [], BENCH = [], PG = []; let N_CARS = 40, N_PEDS = 45;
-const carOK = e => e.cls <= 5, pedOK = e => e.cls >= 4 && e.cls <= 13 && !(e.up && e.up.k === 'f');
+// a way whose own axis runs through a house (map data that do not agree) is nobody's way; real archways are passages and stay open
+const thruWall = e => { if (e.wal === undefined) { e.wal = false; if (!e.up && !e.dk) for (let s = 1; s < e.len && !e.wal; s += 2) { const p = pointAt(e, s); e.wal = solidAt(p.x, p.z); } } return e.wal; };
+const carOK = e => e.cls <= 5 && (e.cls < 3 || !thruWall(e)), pedOK = e => e.cls >= 4 && e.cls <= 13 && !(e.up && e.up.k === 'f') && !thruWall(e);
+// how much of the sideways offset is left before a wall: 1 = all of it, 0 = keep to the axis
+function squeeze(x, z, tx, tz, off, m, fw) { const o = Math.sign(off) * m; for (const k of [1, 0.7, 0.4]) { const u = off * k + o, X = x - tz * u, Z = z + tx * u; if (!solidAt(X, Z) && !solidAt(X + tx * fw, Z + tz * fw) && !solidAt(X - tx * 1.5, Z - tz * 1.5)) return k; } return 0; }
 const carSpeed = a => (a.siren ? 1.35 : 1) * (a.e.cls <= 2 ? 10.5 + a.tmp * 4 : a.e.cls === 3 ? 8.5 + a.tmp * 2.5 : 6 + a.tmp);
 function setLane(a) { const e = a.e; if (a.kind === 0) { a.tmp = a.tmp ?? Math.random(); a.vmax = carSpeed(a); return; } a.off = e.cls >= 8 ? (Math.random() - 0.5) * Math.min(1.6, e.w * 0.6) : e.w / 2 + (e.cls === 7 ? -0.6 : 0.9); a.vmax = a.walk; }
-function agentTarget(a, out) { const p = pointAt(a.e, a.dir > 0 ? a.s : a.e.len - a.s), tx = p.tx * a.dir, tz = p.tz * a.dir; out.x = p.x - tz * a.off; out.z = p.z + tx * a.off; out.tx = tx; out.tz = tz; return out; }
-const _t = { x: 0, z: 0, tx: 0, tz: 1 };
+function agentTarget(a, out) { const p = pointAt(a.e, a.dir > 0 ? a.s : a.e.len - a.s), tx = p.tx * a.dir, tz = p.tz * a.dir, f = a.off * (a.sq ?? 1); out.x = p.x - tz * f; out.z = p.z + tx * f; out.tx = tx; out.tz = tz; return out; }
+const _t = { x: 0, z: 0, tx: 0, tz: 1 }, _t2 = { x: 0, z: 0, tx: 0, tz: 1 };
 function spawnAgent(kind, px, pz, rMin, rMax) {
   for (let tries = 0; tries < 12; tries++) {
     const ang = Math.random() * 6.283, r = rMin + Math.random() * (rMax - rMin), l = roadGrid.get(gkey(px + Math.cos(ang) * r, pz + Math.sin(ang) * r, GC)); if (!l) continue;
@@ -1417,6 +1445,7 @@ function spawnAgent(kind, px, pz, rMin, rMax) {
     
     setLane(a); if (kind === 0) Object.assign(_t, TRF.init(a)); else agentTarget(a, _t); const d = Math.hypot(_t.x - px, _t.z - pz); if (d < rMin * 0.8 || d > rMax * 1.2 || solidAt(_t.x, _t.z)) continue; if (kind === 0 && agents.some(o => o.kind === 0 && (o.x - _t.x) ** 2 + (o.z - _t.z) ** 2 < 110)) continue;
     a.x = _t.x; a.z = _t.z; a.yaw = Math.atan2(_t.tx, _t.tz); a.v = a.vmax * 0.8;
+    if (kind && Math.random() < 0.4 && !TRF.sendOver(a, px, pz, rMin, Math.min(rMax, 170))) { setLane(a); }
     a.mesh = kind === 0 ? makeCar(carPick(), Math.random() * 9 | 0) : makePed(pedRnd()); if (kind === 0) a.hl = a.mesh.userData.V.z; a.oy = upY(a.x, a.z, _t.tx, _t.tz); if (a.oy && a.kind) a.oy += 0.18; a.mesh.position.set(a.x, a.oy, a.z); a.mesh.rotation.y = a.yaw; scene.add(a.mesh); agents.push(a); return true;
   }
   return false;
@@ -1432,10 +1461,13 @@ function advanceEdge(a) {   // walkers do not climb the footbridges
 function angLerp(a, b, t) { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return a + d * t; }
 const _mov = [], _walk = []; let blinkN = 0; const blinkM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.09, 0.09), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.5, 0.1) }), 64); blinkM.frustumCulled = false; blinkM.count = 0; scene.add(blinkM); const _bk = new THREE.Object3D();
 function blinker(a) { if (blinkN > 61) return; const s = Math.sin(a.yaw), c = Math.cos(a.yaw), V = a.mesh.userData.V, w = -a.sig * (V.e.W / 2 - 0.12); for (const f of [V.z - 0.22, -V.z + 0.12]) { _bk.position.set(a.x + s * f + c * w, a.oy + 0.68, a.z + c * f - s * w); _bk.rotation.y = a.yaw; _bk.updateMatrix(); blinkM.setMatrixAt(blinkN++, _bk.matrix); } }
+// you on the road: cars see you there, and wait when you come up to a crossing without lights
+const _pw = { t: 0, k: 0 }; function playerWalk(dt) { const w = _pw; w.vx = dt > 0 ? (player.x - w.x) / dt || 0 : 0; w.vz = dt > 0 ? (player.z - w.z) / dt || 0 : 0; if (Math.hypot(w.vx, w.vz) > 15) w.vx = w.vz = 0; w.x = player.x; w.z = player.z; w.up = !!player.dk; if ((w.k -= dt) > 0) { if (w.st === 2) w.t += dt; return w; } w.k = 0.12; w.st = 0; if (w.up) return w;
+  if (TRF.onRd(w.x, w.z)) { w.st = 1; w.t = 0; return w; } for (const Z of TRF.zebAt(w.x, w.z)) { if (Z.g !== null) continue; const u = (w.x - Z.x) * Z.nx + (w.z - Z.z) * Z.nz; if (Math.abs((w.x - Z.x) * Z.tx + (w.z - Z.z) * Z.tz) > 2.6 || Math.abs(u) > Z.w / 2 + 2.8) continue; if (w.t < 12) { w.st = 2; w.dx = -Math.sign(u) * Z.nx; w.dz = -Math.sign(u) * Z.nz; w.r = Z.w / 2 + 6; } return w; } w.t = 0; return w; }
 function updateAgents(dt, px, pz, pvx, pvz) {
   let nc = 0, np = 0, nwk = 0; _mov.length = 0; _walk.length = 0; blinkN = 0;
-  for (const a of agents) if (a.kind === 0) _mov.push({ x: a.x, z: a.z, yaw: a.yaw, v: a.v, hl: a.hl, hw: 0.95, r: a, up: a.up }); else _walk.push({ x: a.x, z: a.z, up: a.oy < -20 });
-  if (pcar.x !== undefined) _mov.push({ x: pcar.x, z: pcar.z, yaw: pcar.h, v: Math.hypot(pcar.vx || 0, pcar.vz || 0), hl: 2.2, hw: 0.95, r: pcar, up: !!pcar.dk }); if (!player.inCar && !player.metro && !player.ride) _walk.push({ x: player.x, z: player.z, up: !!player.dk });
+  for (const a of agents) if (a.kind === 0) _mov.push({ x: a.x, z: a.z, yaw: a.yaw, v: a.v, hl: a.hl, hw: 0.95, r: a, up: a.up }); else _walk.push(a.w = Object.assign(a.w || {}, { x: a.x, z: a.z, up: a.oy < -20, st: a.st || 0, vx: a.wx || 0, vz: a.wz || 0, dx: a.dx, dz: a.dz, r: a.r }));
+  if (pcar.x !== undefined) _mov.push({ x: pcar.x, z: pcar.z, yaw: pcar.h, v: Math.hypot(pcar.vx || 0, pcar.vz || 0), hl: 2.2, hw: 0.95, r: pcar, up: !!pcar.dk }); if (!player.inCar && !player.metro && !player.ride) _walk.push(playerWalk(dt));
   for (const V of tVeh) if (V.mesh && V.R.T.y !== METRO_Y && V.x !== undefined && V.R.t !== 'child') for (const c of V.mesh.userData.cars) if (c.visible) _mov.push({ x: c.position.x, z: c.position.z, yaw: c.rotation.y, v: V.v, hl: V.R.T.L / 2, hw: 1.3, r: V, up: c.position.y < -20 });
   TRF.list(_mov);
   for (let i = agents.length - 1; i >= 0; i--) {
@@ -1446,11 +1478,14 @@ function updateAgents(dt, px, pz, pvx, pvz) {
     if (a.kind === 0) {
       a.up = a.oy < -20; if (!TRF.drive(a, dt, time, px, pz, _walk)) { if (d2 > 3600) removeAgent(i); else a.v = 0; continue; } vt = a.brk ? -1 : 99; Object.assign(_t, { tx: Math.sin(a.yaw), tz: Math.cos(a.yaw) });
     } else { a.v = d2 < 2.2 && (dxp * fx + dzp * fz) < 0 ? 0 : a.vmax; }
-    if (a.kind) { a.s += a.v * dt;
+    if (a.kind) { const x0 = a.x, z0 = a.z, still = a.v === 0; a.up = a.oy < -20; if (still || !TRF.walker(a, dt, time)) { if (a.hold) a.v = 0;
+    agentTarget(a, _t2); if (Math.hypot(_t2.x - a.x, _t2.z - a.z) < 1.6) a.s += a.v * dt;
     if (a.s >= a.e.len) { const over = a.s - a.e.len; if (!advanceEdge(a)) { removeAgent(i); continue; } a.s = Math.min(over, a.e.len * 0.5); }
+    if (((frame + i) & 7) === 0 || a.sqe !== a.e) { a.sqe = a.e; const p = pointAt(a.e, a.dir > 0 ? a.s : a.e.len - a.s); a.sq = a.up ? 1 : squeeze(p.x, p.z, p.tx * a.dir, p.tz * a.dir, a.off, 0.35, 1.5); }   // past a house that stands close, along its wall
     agentTarget(a, _t);
-    const k = Math.min(1, dt * 5); a.x += (_t.x - a.x) * k; a.z += (_t.z - a.z) * k;
-    a.yaw = angLerp(a.yaw, Math.atan2(_t.tx, _t.tz), Math.min(1, dt * 6)); }
+    { const dx = _t.x - a.x, dz = _t.z - a.z, d = Math.hypot(dx, dz), m = Math.min(d * Math.min(1, dt * 5), a.v * 1.35 * dt), f = d > 1e-4 ? m / d : 0; a.x += dx * f; a.z += dz * f;   // from one side of a street to another at a walk, not in a slide
+    if (a.v > 0) a.yaw = angLerp(a.yaw, d > 1 ? Math.atan2(dx, dz) : Math.atan2(_t.tx, _t.tz), Math.min(1, dt * 6)); } }
+    if (dt > 0) { a.wx = (a.x - x0) / dt; a.wz = (a.z - z0) / dt; } }
     a.oy = upY(a.x, a.z, _t.tx, _t.tz); if (a.oy && a.kind) a.oy += 0.18; a.mesh.position.set(a.x, a.oy, a.z); a.mesh.rotation.y = a.yaw;
     if (a.kind === 0 && d2 < 4900 && ((frame + i) & 7) === 0) steam(a.x - fx * (a.hl - 0.1) + fz * 0.4, 0.34 + a.oy, a.z - fz * (a.hl - 0.1) - fx * 0.4);
     if (a.kind === 1 && !a.oy && d2 < 3600 && a.v > 0.1) { a.fd = (a.fd || 0) + a.v * dt; if (a.fd > 0.74) { a.fd = 0; a.fs = -(a.fs || 1); putMark(pedMarks, a.x - fz * 0.1 * a.fs, a.z + fx * 0.1 * a.fs, Math.atan2(-fx, -fz)); } }   // passers-by leave footprints
@@ -1679,7 +1714,7 @@ const snowMat = new THREE.ShaderMaterial({ uniforms: { ...TERU, uIn, uTime, uSca
       vec3 c = uCam + vec3(0.0, 10.0, 0.0); p = c + mod(p - c + B * 0.5, B) - B * 0.5; p += uWind.z * vec3(0.4, 0.45, 0.4) * vec3(sin(uTime * 1.7 + p.z * 0.35 + p.y * 0.5), sin(uTime * 2.2 + p.x * 0.4), cos(uTime * 1.5 + p.x * 0.3 + p.y * 0.6));   // eddies in a gust
       vec4 mv = viewMatrix * vec4(p.x, p.y + uTer.y, p.z, 1.0); gl_Position = projectionMatrix * mv; float sz = 0.035 + 0.085 * big + 0.045 * step(0.9, r2);
       vec3 vel = (viewMatrix * vec4(uWind.x * uWind.w * wk, -sp, uWind.y * uWind.w * wk, 0.0)).xyz; vec2 sv = vel.xy - mv.xy / min(mv.z, -0.5) * vel.z; float ln = length(sv), st = clamp(1.0 + max(ln - 3.6, 0.0) * 0.014 / sz, 1.0, 5.0);   // driven flakes smear into streaks along their path
-      float ps = clamp(sz * uScale / -mv.z, 1.0, 64.0); gl_PointSize = min(ps * st, 110.0); vS = vec3(sv / max(ln, 0.001) * vec2(1.0, -1.0), st); vA = smoothstep(0.3 + uIn * 1.5, 2.0 + uIn, -mv.z) * step(0.0, p.y) * 0.95 / (1.0 + 0.35 * (st - 1.0));
+      float ps = clamp(sz * uScale / -mv.z, 1.0, 64.0); gl_PointSize = min(ps * st, 110.0); vS = vec3(sv / max(ln, 0.001) * vec2(1.0, -1.0), st); vA = smoothstep(1.0 + uIn, 3.2 + uIn, -mv.z) * (1.0 - 0.92 * smoothstep(0.018, 0.045, sz / max(-mv.z, 0.1))) * step(0.0, p.y) * 0.95 / (1.0 + 0.35 * (st - 1.0));
       float rot = aR * 50.0 + uTime * (fract(aR * 11.3) - 0.5) * 2.4, tum = aR * 23.0 + uTime * (0.7 + 1.6 * fract(aR * 17.9));
       vF = vec4(cos(rot), sin(rot), 1.0 / max(abs(cos(tum)), 0.28), floor(fract(aR * 29.7) * 8.0) + 0.5 * step(8.0, ps) * (1.0 - smoothstep(1.1, 1.5, st)) + 0.25 * smoothstep(5.0, 11.0, ps) * (1.0 - smoothstep(1.1, 1.5, st))); }`,
   fragmentShader: `uniform vec3 uCol; uniform sampler2D tFlake; varying float vA; varying vec4 vF; varying vec3 vS;
@@ -2009,6 +2044,7 @@ function updateTransit(dt) {
         const h = T.off && V.mesh.userData.hd; if (h) for (const o of que) { if (o === V || !o.mesh) continue; const q = o.mesh.userData.hd, f = (q.x - h.x) * h.tx + (q.z - h.z) * h.tz; if (f <= 0 || f > 60 || h.tx * q.tx + h.tz * q.tz < 0.7 || Math.abs((q.z - h.z) * h.tx - (q.x - h.x) * h.tz) > 2.2) continue; vt = Math.min(vt, Math.sqrt(Math.max(0, f - o.R.T.L - 2) * 2)); } }
       if (V.mesh && !T.metro && T.dwell !== 0 && (T.off || R.t === 'tram')) { const h = V.mesh.userData.hd, G = R.sgs || (R.sgs = TRF.onPath(P)); for (const [q, g] of G) { const f = q - V.s; if (f < -1.5 || f > 45) continue; const st = TRF.state(g, time); if (st === 2 || st === 1 && f > V.v * V.v / 5) vt = Math.min(vt, f < 0.5 ? 0 : Math.sqrt(2.2 * Math.max(0, f - 0.3))); }
         if (h && dt > 0) for (const o of agents) { if (o.kind || (o.oy < -20) !== ((V.oy || 0) < -20)) continue; const dx = o.x - h.x, dz = o.z - h.z, f = dx * h.tx + dz * h.tz; if (f < 0.5 || f > 45 || Math.abs(dz * h.tx - dx * h.tz) > 2.1) continue; const dt2 = Math.sin(o.yaw) * h.tx + Math.cos(o.yaw) * h.tz, gp = f - o.hl - 2.5; if (dt2 < 0 && o.v > 0.6) continue; vt = Math.min(vt, gp < 0 ? 0 : Math.sqrt(Math.max(0, dt2) * o.v * o.v + 2.6 * gp)); } }
+      if (V.mesh && !T.metro && (T.off || R.t === 'tram')) { const h = V.mesh.userData.hd; if (h && (h.x - ox) ** 2 + (h.z - oz) ** 2 < 90000) { const q = TRF.yieldAt(_walk, h.x, h.z, h.tx, h.tz, V.v, T.L / 2, (V.oy || 0) < -20, false); if (q < 1e8) vt = Math.min(vt, q < 0.4 ? 0 : Math.sqrt(2.4 * q)); } }
       if (T.off && V.mesh && !player.metro) { const hd = V.mesh.userData.hd; if (hd) { const dx = ox - hd.x, dz = oz - hd.z, f = dx * hd.tx + dz * hd.tz, l = Math.abs(-dx * hd.tz + dz * hd.tx); if (f > T.L / 2 && f < T.L / 2 + 9 + V.v && l < 2.3) vt = 0; } }
       V.v += Math.max(-4.5 * dt, Math.min(1.1 * dt, vt - V.v)); if (V.v < 0) V.v = 0; V.s += V.v * dt;
       if (d < 0.05 && ns < 1e9) { V.si++; if (T.dwell) { V.wait = V.w0 = T.dwell * (0.8 + Math.random() * 0.4); if (T.metro) dockAt(V); } }
@@ -2223,7 +2259,7 @@ function buckets(size) { const B = new Map(); return { at(x, z) { const k = Math
 const bridges = createBridges({ THREE, scene, Acc, terrH, matPool, matGlow, mats: pbrMats, setCut: v => { terCutOff = v; } });
 function updateFarCull() { if (frame % 6 === 2) bridges.update(camera.position.x, camera.position.z, glowOn, !!player.metro); if (frame % 6 === 1) { updateRailTiles(); updateShelters(); } if (frame % 20) return; const lim = (qual ? 760 : 520), px = camera.position.x, pz = camera.position.z; for (const m of farCull) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(c.center.x - px, c.center.z - pz) < lim + c.radius && !player.metro; } }
 // ---- traffic lights where the map has them, stop lines, zebra crossings; how cars drive: traffic.js
-const TRF = createTraffic({ THREE, Acc, C, scene, buckets, matProp, nodeEdges, nearestEdge, pointAt, solidAt, ovAt, carOK, POLE, real: (TR.city || {}).sig || [], speed: a => carSpeed(a) });
+const TRF = createTraffic({ THREE, Acc, C, scene, buckets, matProp, nodeEdges, nearestEdge, pointAt, solidAt, squeeze, ovAt, carOK, pedOK, matZebra, zebReal: (TR.city || {}).zeb || [], lane: a => setLane(a), canvasTex, POLE, real: (TR.city || {}).sig || [], speed: a => carSpeed(a) });
 // overhead wires for trolleybuses and trams
 {
   const B = new Map(), seen = new Set(), seenP = new Set(), polesB = buckets(400), bucket = (x, z) => { const k = Math.floor(x / 400) + ',' + Math.floor(z / 400); let a = B.get(k); if (!a) B.set(k, a = []); return a; };
@@ -2839,7 +2875,7 @@ buildHills();
 const sledM = markMesh(1200, 0.05, 0.6, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(5px)'; g.fillStyle = '#9fabc6'; g.fillRect(14, -10, 36, 148); g.filter = 'none'; });
 const LIFE = createLife({ THREE, scene, pedG, kidG, joints: JOINTS, PG, BENCH, HILLS, agents, putMark, sledM, canvasTex, blob, mats: pbrMats, hD, stair: stairH });
 const AMB2 = createAmbient({ THREE, scene, camera, getAC: () => AC, getAud: () => aud, isMuted: () => muted, agents, makeCar, mats: pbrMats, player, pcar, LIFE, flockAt: () => flock, green(x, z) { const c = chunks.get(ckey(Math.floor(x / CH) + 64, Math.floor(z / CH) + 64)); return c ? Math.min(1, c.t.length / 3 / 60) : 0; } });
-window.__game = { AMB2, LIFE, PG, BENCH, HILLS, goHill, solidAt, obstAt, cam(m) { camMode = m; }, look, get cabin() { return cabin; }, TRF, OV, ovAt, stopPts, get sunDir() { return uSunDir.value; }, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, nodeEdges, tick(dt) { time += dt; frame++; updateTransit(dt); updateAgents(dt, player.x, player.z, 0, 0); }, get time() { return time; }, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
+window.__game = { roadGrid, AMB2, LIFE, PG, BENCH, HILLS, goHill, solidAt, obstAt, cam(m) { camMode = m; }, look, get cabin() { return cabin; }, TRF, OV, ovAt, stopPts, get sunDir() { return uSunDir.value; }, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, nodeEdges, tick(dt) { time += dt; frame++; updateTransit(dt); updateAgents(dt, player.x, player.z, 0, 0); }, get time() { return time; }, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 </script>
 </body>
