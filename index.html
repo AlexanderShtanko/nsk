@@ -1357,7 +1357,7 @@ function texQual() { nmOn = qual > 0; for (const m of [...carMatN, ...pedMatN]) 
 const pedG = []; { const r = mulberry(77), pk = a => a[r() * a.length | 0]; for (let q = 0; q < 2; q++) for (let c = 0; c < PCH.length; c++) { if (q && PCH[c].e.kid) continue; const P = PCH[c], leg = 0.8 + r() * 0.25, T = [PTINT[0][(c * 4 + q * 5) % 9], P.e.fur ? pk(FURT) : pk(PTINT[1]), pk(PTINT[2]), pk(PTINT[3]), pk(PTINT[4]), pk(PTINT[5]), lin(leg, leg, leg), WHITE], o = { c: P };
   for (const l of ['H', 'L']) { const S = P.base[l], col = new Float32Array(S.v * 3); for (let i = 0; i < S.v; i++) { const t = T[S.N[i * 4 + 3]]; col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b; } const g = new THREE.BufferGeometry(); for (const k in S.g.attributes) g.setAttribute(k, S.g.attributes[k]); g.setIndex(S.g.index); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.boundingSphere = PBS; o[l] = g; } pedG.push(o); } }
 function pedMesh(k, lod, metro) { const G = pedG[k], c = G.c; c.use(); if (metro && !c.matM) c.matM = pedMatMetro(c.map); const m = new THREE.SkinnedMesh(G[lod], metro ? c.matM : c.mat); m.bindMode = 'detached'; m.boundingSphere = PBS; m.userData.k = k; m.userData.st = PED_ST[Math.random() * PED_ST.length | 0]; m.skeleton = c.sk[m.userData.st]; return m; }
-function pedPose(m, near, ph, moving) { const G = pedG[m.userData.k], g = near ? G.H : G.L; if (m.geometry !== g) m.geometry = g; m.skeleton = G.c.sk[moving ? Math.floor((ph % 1) * PED_NF) % PED_NF : m.userData.st]; }
+function pedPose(m, near, ph, moving) { const G = pedG[m.userData.k], g = near ? G.H : G.L; if (m.geometry !== g) m.geometry = g; m.skeleton = G.c.sk[moving ? Math.floor((ph - Math.floor(ph)) * PED_NF) % PED_NF : m.userData.st] || G.c.sk[m.userData.st]; }
 const pedStride = m => pedG[m.userData.k].c.e.st;
 const pedRnd = () => { let k = Math.random() * pedG.length | 0; if (pedG[k].c.e.kid && Math.random() < 0.4) k = Math.random() * pedG.length | 0; return k; };
 function makePed(k) { const g = new THREE.Group(), m = pedMesh(k, 'L'); m.castShadow = true; g.add(m); const bl = blob(0.95, 0.95); g.add(bl); g.userData.bl = bl; const s = 0.96 + Math.random() * 0.08; g.scale.set(s * (0.98 + Math.random() * 0.04), s, s); return g; }
@@ -2752,7 +2752,7 @@ function renderFrame() {   // the camera stands on the relief only while the pic
   const y = camera.position.y, sy = sky.position.y, h = player.metro ? 0 : player.ride && player.ride.R.T.n > 1 && onRail(camera.position.x, camera.position.z) ? RB.y0 : hD(camera.position.x, camera.position.z, player.ride ? inDeck(player.x, player.z, 3) : player.inCar ? pcar.dk : player.dk); uTer.value.y = h; camera.position.y = y + h; sky.position.y = sy + h; { const f = scene.fog.color, a = AIR.uFh.value; a.x = f.r; a.y = f.g; a.z = f.b; }
   if (fx && composer) composer.render(); else renderer.render(scene, camera); camera.position.y = y; sky.position.y = sy; camera.updateMatrixWorld(); }
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; frame++;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt; frame++;
   const ox = player.x, oz = player.z;
   updateTransit(dt);   // before the player: the camera of a passenger is set from this frame's position of the vehicle
   if (started) updatePlayer(dt); else { const a = time * 0.05 + 0.6; camera.position.set(player.x + Math.cos(a) * 30, 16, player.z + Math.sin(a) * 30); camera.lookAt(player.x, 4, player.z); }
