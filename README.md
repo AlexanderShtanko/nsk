@@ -22,6 +22,7 @@ python3 -m http.server 8000
 | `index.html` | сама игра: управление, погода, снег, движение, метро, интерфейс |
 | `motion.js` | физика машины и лыж |
 | `bridges.js` | мосты через Обь: Димитровский, железнодорожный, Центральный |
+| `fx.js` | Picture: tone curve, sky with lit clouds, haze, far shadow map, ambient occlusion, contact shadows, sun shafts |
 | `terrain.json` | рельеф: высоты по сетке 8 м |
 | `houses.js` | детальные фасады домов |
 | `lenin.js` | отдельные здания: оперный театр, «Глобус», цирк, вокзал и другие |

@@ -100,6 +100,7 @@ import * as THREE from './vendor.js';
 import { GLTFLoader } from './gltf.js';
 import { createHouses } from './houses.js';
 import { createMotion } from './motion.js';
+import { AIR, patchChunks, lightPass, farShadow, SKY_FS } from './fx.js';
 import { DB, deckS, deckQ, deckH, inDeck, initDeck, cutRoad, createBridges, RB, onRail, pierHit } from './bridges.js';
 import { PLAZA, stairH, fenceAt } from './lenin.js';
 const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass, mergeGeometries } = THREE;
@@ -153,6 +154,7 @@ float terH(vec2 p){ return terS(vec3(p.x, 0.0, p.y)).x; }
 vec3 slN(vec3 n, vec2 p){ vec4 t = terS(vec3(p.x, 0.0, p.y)); return normalize(vec3(n.x - t.z * n.y, n.y, n.z - t.w * n.y)); }
 #endif
 `;
+patchChunks(THREE);
 { const SC = THREE.ShaderChunk, W = 'mvPosition'; SC.common += TER_GLSL;
   SC.project_vertex = SC.project_vertex.replace('mvPosition = modelViewMatrix * mvPosition;', `
 #ifndef TER_OFF
@@ -321,30 +323,12 @@ function initFx(msaa) { try {
   composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: msaa, depthTexture: new THREE.DepthTexture(innerWidth, innerHeight) }));
   composer.renderTarget2.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight);
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); composer.addPass(new RenderPass(scene, camera));
-  // screen-space contact shadows + short-range ambient occlusion from the depth buffer
-  csPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uProj: { value: camera.projectionMatrix }, uInv: { value: camera.projectionMatrixInverse }, uLight: { value: new THREE.Vector3(0, 1, 0) }, uStr: { value: 0.5 }, uAo: { value: 0.55 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform mat4 uProj, uInv; uniform vec3 uLight; uniform float uStr, uAo; varying vec2 vUv;
-      vec3 vpos(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = uInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
-      float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-      void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = texture2D(tDepth, vUv).x; gl_FragColor = c; if (d >= 0.99999) return;
-        vec3 P = vpos(vUv); float dist = -P.z; if (dist > 55.0) return;
-        vec3 dx = dFdx(P), dy = dFdy(P); vec3 N = normalize(cross(dx, dy)); float j = ign(gl_FragCoord.xy), edge = step(length(dx) + length(dy), 0.04 * dist + 0.05);
-        float sh = 0.0;
-        if (uStr > 0.0 && dot(N, uLight) > 0.03) { float len = 0.3 + dist * 0.018; vec3 st = uLight * len / 9.0, rp = P + N * (0.012 + dist * 0.0025) + st * j;
-          for (int i = 0; i < 9; i++) { rp += st; vec4 q = uProj * vec4(rp, 1.0); vec2 uv = q.xy / q.w * 0.5 + 0.5; if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-            float df = vpos(uv).z - rp.z; if (df > 0.02 + dist * 0.002 && df < 0.45) { sh = 1.0 - float(i) / 12.0; break; } } }
-        float ao = 0.0, rad = 0.5; vec3 T = normalize(dx), B = cross(N, T);
-        for (int i = 0; i < 8; i++) { float a = (float(i) + j) * 2.39996, r = sqrt((float(i) + 0.5) / 8.0); vec3 sp = P + (T * cos(a) * r + B * sin(a) * r + N * (0.25 + 0.6 * (1.0 - r))) * rad;
-          vec4 q = uProj * vec4(sp, 1.0); float sz = vpos(q.xy / q.w * 0.5 + 0.5).z, df = sz - sp.z; ao += step(0.03, df) * smoothstep(1.2, 0.3, df); }
-        float f = (1.0 - sh * uStr * edge) * (1.0 - ao / 8.0 * uAo * edge); f = mix(f, 1.0, smoothstep(35.0, 55.0, dist));
-        f = mix(f, 1.0, smoothstep(1.2, 3.5, max(c.r, max(c.g, c.b)))); gl_FragColor = vec4(c.rgb * f, c.a); }` });
-  { const r0 = csPass.render.bind(csPass); csPass.render = (rn, wb, rb, dt, mk) => { csPass.uniforms.tDepth.value = rb.depthTexture; r0(rn, wb, rb, dt, mk); }; }
+  csPass = lightPass(THREE, camera);
   composer.addPass(csPass);
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.6, 0.85); composer.addPass(bloom);
   grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime, uVig: { value: 0.4 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform float uTime, uVig; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; c.rgb += (hh(vUv * 800.0 + fract(uTime) * 10.0) - 0.5) * 0.02 * max(c.r, max(c.g, c.b)); gl_FragColor = c; }' });
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float uTime, uVig; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 b4 = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb; c.rgb = clamp(c.rgb + (c.rgb - b4 * 0.25) * 0.28, c.rgb * 0.75, c.rgb * 1.3); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; c.rgb += (hh(vUv * 800.0 + fract(uTime) * 10.0) - 0.5) * 0.02 * max(c.r, max(c.g, c.b)); gl_FragColor = c; }' });
   composer.addPass(grade); composer.addPass(new OutputPass());
 } catch (e) { composer = null; csPass = null; fx = false; } }
 initFx(0);
@@ -488,9 +472,9 @@ const GLINT_GLSL = `uniform vec3 uSunDir;
   vec3 gh3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
   vec3 glintLevel(vec2 p, float cell, float px, vec3 N, vec3 H, vec3 H2, float w2, float t){
     vec2 id = floor(p / cell); vec3 r = gh3(mod(id, 2048.0) + 0.37), r2 = gh3(mod(id, 2048.0) + 91.7);
-    float rad = clamp(px, cell * 0.13, cell * 0.45), e = cell * 0.13 / rad, d = length(p - (id + 0.22 + 0.56 * r.xy) * cell);
+    float rad = clamp(px * 0.62, cell * 0.08, cell * 0.4), e = cell * 0.08 / rad, d = length(p - (id + 0.22 + 0.56 * r.xy) * cell);
     vec3 fn = normalize(N * (0.35 + 0.9 * r2.y) + vec3(r2.x * 2.0 - 1.0, 0.0, r2.z * 2.0 - 1.0) + 0.05 * sin(t * (1.0 + r.z * 2.0) + r.z * 60.0));
-    float a = pow(max(dot(fn, H), 0.0), 170.0) + w2 * pow(max(dot(fn, H2), 0.0), 120.0);
+    float a = pow(max(dot(fn, H), 0.0), 340.0) + w2 * pow(max(dot(fn, H2), 0.0), 220.0);
     return (0.7 + 0.6 * r) * a * e * e * (1.0 - smoothstep(rad * 0.45, rad, d)); }
   vec3 snowGlints(vec3 wp, vec3 N, float lamp, float t){
     vec3 V = cameraPosition - vec3(0.0, uTer.y, 0.0) - wp; float d = length(V); if (d > 150.0) return vec3(0.0); V /= d;
@@ -518,7 +502,7 @@ const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0;
     vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); nv = normalize((viewMatrix * vec4(normalize(wn - vec3(g.x, 0.0, g.y)), 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far); }`;
 const snowGlow = k => `{ float ts = pow(max(dot(normalize(vWPos - cameraPosition + vec3(0.0, uTer.y, 0.0)), uSunDir), 0.0), 2.0), sk = ${k};
   reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA), sk);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * mix(vec3(0.42, 0.55, 0.82), vec3(0.88, 0.95, 1.06), snA), sk); }`;
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * mix(vec3(0.62, 0.70, 0.84), vec3(0.95, 0.98, 1.03), snA), sk); totalEmissiveRadiance *= mix(1.0, mix(0.06, 1.0, clamp(dot(reflectedLight.directDiffuse, vec3(0.6)), 0.0, 1.0)), sk); }`;
 function worldPBR(mat, set, o) {
   const U = { tA: { value: TX(set + '_a.jpg', true) }, tN: { value: TX(set + '_n.jpg') }, tO: { value: TX(set + '_orh.jpg') }, uTime, uSpark, uPom, uSunDir, uGlow, uSnowK, tSB: snowBumpTex };
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
@@ -581,9 +565,11 @@ const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, de
 const matAO = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide });
 const signMats = new Set(); let signEm = 1, envS = 1;
 const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,235,190,1)'); gr.addColorStop(0.25, 'rgba(255,200,120,.55)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
-const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffc080, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffb468, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+matPool.defines = { FOG_ADD: 1 };
 const matGlow = new THREE.PointsMaterial({ map: glowTex, size: 4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
 
+matGlow.defines = { FOG_ADD: 1 };
 // shop signs + storefront atlas
 function fitText(g, txt, cx, cy, maxW, fs) { g.font = `bold ${fs}px system-ui,Arial,sans-serif`; while (g.measureText(txt).width > maxW && fs > 18) { fs -= 3; g.font = `bold ${fs}px system-ui,Arial,sans-serif`; } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, cx, cy); }
 const shopTex = canvasTex(1024, 512, (g) => {
@@ -836,17 +822,22 @@ function updateSnowVol() { if (!snowVol) return; snowVol.visible = svOn && !play
 }
 
 // ------------------------------------------------------------------ geometry accumulators
+// houses stand level: every point of a house is raised by (floor level - ground height here), the relief shader then adds the ground height back
+let LVB = null;
+function bLevel(b) { if (b.lv === undefined) { const o = b.outer, n = o.length / 2; let a = 1e9, c = -1e9, s = 0, m = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, k = Math.max(1, Math.round(Math.hypot(o[j * 2] - o[i * 2], o[j * 2 + 1] - o[i * 2 + 1]) / 4)); for (let q = 0; q < k; q++) { const h = terrH(o[i * 2] + (o[j * 2] - o[i * 2]) * q / k, o[i * 2 + 1] + (o[j * 2 + 1] - o[i * 2 + 1]) * q / k); a = Math.min(a, h); c = Math.max(c, h); s += h; m++; } } b.lo = a; b.lv = Math.max(s / m, c - Math.max(0.7, (c - a) * 0.4)); } return b.lv; }
+const lvOff = (b, x, z) => b ? bLevel(b) - terrH(x, z) : 0;
 class Acc {
-  constructor(uv) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; }
+  constructor(uv) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; this.lv = []; }
+  lev(k) { const p = this.p; for (let i = k; i < p.length; i += 3) p[i + 1] += lvOff(LVB, p[i], p[i + 2]); const L = this.lv, e = L.length; if (e && L[e - 1] === k) L[e - 1] = p.length; else L.push(k, p.length); }
   tri(ax, ay, az, bx, by, bz, cx, cy, cz, rx, ry, rz, ca, cb, cc) {
     let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; cb = cb || ca; cc = cc || ca;
-    if (nx * rx + ny * ry + nz * rz < 0) { this.p.push(ax, ay, az, cx, cy, cz, bx, by, bz); this.n.push(-nx, -ny, -nz, -nx, -ny, -nz, -nx, -ny, -nz); this.c.push(ca.r, ca.g, ca.b, cc.r, cc.g, cc.b, cb.r, cb.g, cb.b); }
-    else { this.p.push(ax, ay, az, bx, by, bz, cx, cy, cz); this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz); this.c.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); }
+    const k0 = this.p.length; if (nx * rx + ny * ry + nz * rz < 0) { this.p.push(ax, ay, az, cx, cy, cz, bx, by, bz); this.n.push(-nx, -ny, -nz, -nx, -ny, -nz, -nx, -ny, -nz); this.c.push(ca.r, ca.g, ca.b, cc.r, cc.g, cc.b, cb.r, cb.g, cb.b); }
+    else { this.p.push(ax, ay, az, bx, by, bz, cx, cy, cz); this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz); this.c.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b); } if (LVB) this.lev(k0);
   }
   wall(x1, z1, x2, z2, y0, y1, col, u1, u2, v0, v1, colTop) {
     const dx = x2 - x1, dz = z2 - z1, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l, ct = colTop || col;
-    this.p.push(x2, y0, z2, x1, y0, z1, x1, y1, z1, x2, y0, z2, x1, y1, z1, x2, y1, z2);
+    const k0 = this.p.length; this.p.push(x2, y0, z2, x1, y0, z1, x1, y1, z1, x2, y0, z2, x1, y1, z1, x2, y1, z2); if (LVB) this.lev(k0);
     for (let i = 0; i < 6; i++) this.n.push(nx, 0, nz);
     this.c.push(col.r, col.g, col.b, col.r, col.g, col.b, ct.r, ct.g, ct.b, col.r, col.g, col.b, ct.r, ct.g, ct.b, ct.r, ct.g, ct.b);
     if (this.uv) this.uv.push(u2, v0, u1, v0, u1, v1, u2, v0, u1, v1, u2, v1);
@@ -861,7 +852,9 @@ class Acc {
   cyl(x, y0, z, y1, r, col, n = 6) { for (let i = 0; i < n; i++) { const a1 = i * 6.2832 / n, a2 = (i + 1) * 6.2832 / n, x1 = x + Math.cos(a1) * r, z1 = z + Math.sin(a1) * r, x2 = x + Math.cos(a2) * r, z2 = z + Math.sin(a2) * r, ox = Math.cos((a1 + a2) / 2), oz = Math.sin((a1 + a2) / 2); this.tri(x1, y0, z1, x2, y0, z2, x2, y1, z2, ox, 0, oz, col); this.tri(x1, y0, z1, x2, y1, z2, x1, y1, z1, ox, 0, oz, col); } }
   geo() {
     if (!this.p.length) return null; const g = new THREE.BufferGeometry();
-    const A = [[this.p, 3], [this.n, 3], [this.c, 3]]; if (this.uv) A.push([this.uv, 2]); const [p, n, c, uv] = terCut(A);
+    const A = [[this.p, 3], [this.n, 3], [this.c, 3]]; if (this.uv) A.push([this.uv, 2]); let O;
+    if (!this.lv.length) O = terCut(A); else { const G = A.map(() => []), H = A.map(() => []), L = this.lv; let at = 0; const cp = (D, a, b) => A.forEach(([s, w], q) => { for (let i = a / 3 * w, e = b / 3 * w; i < e; i++) D[q].push(s[i]); }); for (let i = 0; i < L.length; i += 2) { cp(G, at, L[i]); cp(H, L[i], L[i + 1]); at = L[i + 1]; } cp(G, at, this.p.length); O = G[0].length ? terCut(A.map((a, q) => [G[q], a[1]])) : G; O = O.map((a, q) => { for (const x of H[q]) a.push(x); return a; }); }   // level pieces need no cutting
+    const [p, n, c, uv] = O;
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
     if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeBoundingSphere(); return g;
   }
@@ -959,7 +952,7 @@ function addTree(T, x, z, type, rnd, ch) {
 function uvGeo(T) { if (!T.p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T.uv, 2)); g.computeBoundingSphere(); return g; }
 function wallQuad(S, w, a0, a1, y0, y1, off, u0, u1, v0, v1) { // textured quad on a wall, readable from outside
   const ax = w.x1 + w.tx * a0 + w.nx * off, az = w.z1 + w.tz * a0 + w.nz * off, bx = w.x1 + w.tx * a1 + w.nx * off, bz = w.z1 + w.tz * a1 + w.nz * off;
-  S.p.push(bx, y0, bz, ax, y0, az, ax, y1, az, bx, y0, bz, ax, y1, az, bx, y1, bz); S.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); for (let i = 0; i < 6; i++) S.n.push(w.nx, 0, w.nz);
+  const la = lvOff(w.b, ax, az), lb = lvOff(w.b, bx, bz); S.p.push(bx, y0 + lb, bz, ax, y0 + la, az, ax, y1 + la, az, bx, y0 + lb, bz, ax, y1 + la, az, bx, y1 + lb, bz); S.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); for (let i = 0; i < 6; i++) S.n.push(w.nx, 0, w.nz);
 }
 function nameSign(w, nm, y, h) {
   if (nm.length > 30) nm = nm.slice(0, 29) + '…';
@@ -1003,7 +996,11 @@ function* chunkSteps(ch) {
   const pool = (x, z, r) => pools.push(x, z, r), det = new Acc(false), detG = new Acc(false);
   ch.obst = [];
   if (HS && !ch.solo) yield* HS.addBlock(ch);
-  for (const b of ch.b) { yield;
+  const gnd = f => { const t = LVB; LVB = null; f(); LVB = t; }, lampY = (y, x, z) => y + Math.max(-1, Math.min(1.3, lvOff(LVB, x, z)));
+  // steps from the ground up to an entrance of a level house
+  const steps = (b, x, z, nx, nz, d0, w) => { const lv = bLevel(b); let D = lv - terrH(x + nx * d0, z + nz * d0); if (D < 0.14) return; D = lv - terrH(x + nx * (d0 + D * 1.8), z + nz * (d0 + D * 1.8)); if (D < 0.14) return; const m = Math.min(22, Math.ceil(D / 0.16)), yaw = Math.atan2(nx, nz), bot = -D - 0.5; prop.box(x + nx * d0 / 2, (bot + 0.03) / 2, z + nz * d0 / 2, w, 0.03 - bot, d0, yaw, CONCRETE, SNOW);
+    for (let k = 1; k < m; k++) { const y = -k * D / m, d = d0 + (k - 0.5) * 0.3; prop.box(x + nx * d, (bot + y) / 2, z + nz * d, w, y - bot, 0.3, yaw, CONCRETE, SNOW); } };
+  for (const b of ch.b) { LVB = null; yield; LVB = b;
     const br = mulberry(b.i * 2654435761 >>> 0), t = b.t, h = b.h, o = b.outer, n = o.length / 2;
     let col, acc, tex = 0, si = -1;
     if (t === 1) { const ci = br() * PAL_APT.length | 0, tall = h > 36; col = tall ? PAL_TALL[(b.i + ci) % PAL_TALL.length] : PAL_APT[ci]; acc = fac[tall ? 2 : ci >= 4 && ci <= 6 ? 1 : 0]; tex = 1; }
@@ -1013,6 +1010,7 @@ function* chunkSteps(ch) {
     else if (t === 0) { col = PAL_HOUSE[br() * PAL_HOUSE.length | 0]; acc = house; tex = 2; }
     else { col = PAL_IND[br() * PAL_IND.length | 0]; acc = prop; }
     const uo = (br() * 8 | 0) / 8, vo = (br() * 8 | 0) / 8, colB = col.clone().multiplyScalar(0.8); if (tex === 1) si = fac.indexOf(acc);
+    bLevel(b); if (!b.hd && b.lv - b.lo > 0.02) for (let i = 0; i < n; i++) { const j = (i + 1) % n; prop.wall(o[i * 2], o[i * 2 + 1], o[j * 2], o[j * 2 + 1], b.lo - b.lv - 0.4, 0.02, CONCRETE); }   // plinth down to the ground
     if (!b.hd) for (const ring of [o, ...b.holes]) { let u = 0; const m = ring.length / 2;
       for (let i = 0; i < m; i++) { const j = (i + 1) % m, x1 = ring[i * 2], z1 = ring[i * 2 + 1], x2 = ring[j * 2], z2 = ring[j * 2 + 1], l = Math.hypot(x2 - x1, z2 - z1);
         if (tex === 1) { acc.wall(x1, z1, x2, z2, 0, h, colB, uo + u / 24, uo + (u + l) / 24, vo, vo + h / 24, col); facDetail(det, detG, si, x1, z1, x2, z2, l, uo * 24 + u, vo, h, col); }
@@ -1028,7 +1026,7 @@ function* chunkSteps(ch) {
       const mx = cx + (nax + nbx) * 0.02, mz = cz + (naz + nbz) * 0.02, W = 0.2;
       edge.wall(cx - ax * W + nax * 0.02, cz - az * W + naz * 0.02, mx, mz, 0, h, col, 0, 0.5, 0, h / 2); edge.wall(mx, mz, cx + bx * W + nbx * 0.02, cz + bz * W + nbz * 0.02, 0, h, col, 0.5, 1, 0, h / 2); }
     if (tex === 1 || poiName.has(b.i) || bPlaces.has(b.i)) decorate(b, col, br, tex === 1 && !b.hd);
-    if (b.hd) { for (const [x, z, nx, nz] of b.hd.ent) { lamps.push(x + nx * 0.7, 2.6, z + nz * 0.7); pool(x + nx * 1.6, z + nz * 1.6, 3); ENT.push(x, z, nx, nz); const sd = br() < 0.5 ? -1 : 1; prop.box(x - nz * sd * 2.8 + nx * 0.9, 0.25, z + nx * sd * 2.8 + nz * 0.9, 1.5, 0.5, 0.42, Math.atan2(nx, nz), WOOD, SNOW); } continue; }   // walls and roof come from houses.js
+    if (b.hd) { for (const [x, z, nx, nz] of b.hd.ent) { lamps.push(x + nx * 0.7, lampY(2.6, x, z), z + nz * 0.7); pool(x + nx * 1.6, z + nz * 1.6, 3); ENT.push(x, z, nx, nz); steps(b, x, z, nx, nz, 1.7, 2.4); const sd = br() < 0.5 ? -1 : 1; gnd(() => prop.box(x - nz * sd * 2.8 + nx * 0.9, 0.25, z + nx * sd * 2.8 + nz * 0.9, 1.5, 0.5, 0.42, Math.atan2(nx, nz), WOOD, SNOW)); } continue; }   // walls and roof come from houses.js
     if (tex === 1 && h >= 11 && n >= 4) { // roof equipment: lift machine rooms, vent shafts, antennas
       let cxm = 0, czm = 0; for (let i = 0; i < n; i++) { cxm += o[i * 2]; czm += o[i * 2 + 1]; } cxm /= n; czm /= n; const ya = Math.atan2(o[2] - o[0], o[3] - o[1]), rc = col.clone().multiplyScalar(0.72);
       for (let k = 0; k < 7; k++) { const t = br(), i0 = br() * n | 0, px = cxm + (o[i0 * 2] - cxm) * t * 0.75, pz = czm + (o[i0 * 2 + 1] - czm) * t * 0.75; let ok = pip(o, px, pz); for (const [ox, oz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) ok = ok && pip(o, px + ox, pz + oz); if (!ok) continue;
@@ -1048,13 +1046,14 @@ function* chunkSteps(ch) {
       for (const f of tris) { const A = all[f[0]], B = all[f[1]], Cc = all[f[2]]; prop.tri(A.x, h, A.y, B.x, h, B.y, Cc.x, h, Cc.y, 0, 1, 0, SNOW); }
     }
   }
+  LVB = null;
   function decorate(b, col, br, full) {
     const o = b.outer, n = o.length / 2, h = b.h, t = b.t, walls = [], colD = col.clone().multiplyScalar(0.62);
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, x1 = o[i * 2], z1 = o[i * 2 + 1], l = Math.hypot(o[j * 2] - x1, o[j * 2 + 1] - z1); if (l < 5) continue;
       const tx = (o[j * 2] - x1) / l, tz = (o[j * 2 + 1] - z1) / l, nx = tz, nz = -tx, mx = x1 + tx * l / 2, mz = z1 + tz * l / 2; if (solidAt(mx + nx * 3, mz + nz * 3)) continue;
       const s = nearestEdge(mx + nx * 2, mz + nz * 2, 38, e => e.cls <= 5); let facing = false, cls = 9;
       if (s) { const d = (s.x - mx) * nx + (s.z - mz) * nz; if (d > 2 && d > 0.6 * Math.hypot(s.x - mx, s.z - mz)) { facing = true; cls = s.e.cls; } }
-      const k = Math.max(1, Math.floor(l / 6.5)); walls.push({ x1, z1, l, tx, tz, nx, nz, mx, mz, facing, cls, k, used: new Array(k).fill(false), cnt: 0 }); }
+      const k = Math.max(1, Math.floor(l / 6.5)); walls.push({ x1, z1, l, tx, tz, nx, nz, mx, mz, facing, cls, k, b, used: new Array(k).fill(false), cnt: 0 }); }
     if (!walls.length) return;
     let fw = null, lw = walls[0]; for (const w of walls) { if (w.facing && (!fw || w.l > fw.l)) fw = w; if (w.l > lw.l) lw = w; }
     const school = t === 5 || t === 6, pl = bPlaces.get(b.i) || []; let title = poiName.get(b.i) || null;
@@ -1087,8 +1086,8 @@ function* chunkSteps(ch) {
         for (const sd of [-1, 1]) prop.box(px + tx * sd * 1.4 + nx * 0.9, 1.5, pz + tz * sd * 1.4 + nz * 0.9, 0.18, 2.6, 1.8, yaw, colD);
         prop.box(px + nx, 2.9, pz + nz, 3.2, 0.16, 2.2, yaw, CANOPY, SNOW);
         if (h > 9) { prop.box(px + nx * 0.04, (3.3 + h - 0.8) / 2, pz + nz * 0.04, 1.6, h - 4.1, 0.08, yaw, STAIR); for (let y = 4.5; y < h - 1.4; y += 3) prop.box(px + nx * 0.09, y, pz + nz * 0.09, 1.0, 1.2, 0.06, yaw, br() < 0.55 ? LITWIN : GLASS); }
-        lamps.push(px + nx * 0.7, 2.6, pz + nz * 0.7); pool(px + nx * 1.6, pz + nz * 1.6, 3); ENT.push(px, pz, nx, nz);
-        const sd = br() < 0.5 ? -1 : 1; prop.box(px + tx * sd * 2.8 + nx * 0.9, 0.25, pz + tz * sd * 2.8 + nz * 0.9, 1.5, 0.5, 0.42, yaw, WOOD, SNOW);
+        lamps.push(px + nx * 0.7, lampY(2.6, px, pz), pz + nz * 0.7); pool(px + nx * 1.6, pz + nz * 1.6, 3); ENT.push(px, pz, nx, nz); steps(b, px, pz, nx, nz, 2, 3);
+        const sd = br() < 0.5 ? -1 : 1; gnd(() => prop.box(px + tx * sd * 2.8 + nx * 0.9, 0.25, pz + tz * sd * 2.8 + nz * 0.9, 1.5, 0.5, 0.42, yaw, WOOD, SNOW));
         if (h >= 24 && pip(o, px - nx * 4, pz - nz * 4)) prop.box(px - nx * 4, h + 1.2, pz - nz * 4, 3.4, 2.4, 3.4, yaw, col, SNOW);
       } }
     }
@@ -1098,9 +1097,9 @@ function* chunkSteps(ch) {
         prop.box(mx + nx * 1.6, 0.15, mz + nz * 1.6, W2 * 2 + 0.8, 0.3, 3.2, yaw, CONCRETE, SNOW); prop.box(mx + nx * 3.5, 0.07, mz + nz * 3.5, W2 * 2 + 0.8, 0.14, 0.7, yaw, CONCRETE, SNOW);
         prop.box(mx + nx * 0.08, 1.45, mz + nz * 0.08, 2.3, 2.3, 0.16, yaw, DOORS[0]); prop.box(mx + nx * 0.17, 1.45, mz + nz * 0.17, 0.06, 2.3, 0.02, yaw, STAIR);
         for (const sd of (t === 5 ? [-1, -0.35, 0.35, 1] : [-1, 1])) prop.cyl(mx + tx * sd * W2 + nx * 2.9, 0.3, mz + tz * sd * W2 + nz * 2.9, 3.3, 0.17, STAIR, 10);
-        prop.box(mx + nx * 1.6, 3.42, mz + nz * 1.6, W2 * 2 + 1.0, 0.24, 3.5, yaw, col, SNOW); lamps.push(mx + nx * 1.5, 3.1, mz + nz * 1.5); pool(mx + nx * 2.5, mz + nz * 2.5, 4.5);
-        const fxp = mx + tx * (W2 + 2.5) + nx * 3.5, fzp = mz + tz * (W2 + 2.5) + nz * 3.5; prop.cyl(fxp, 0, fzp, 7.2, 0.045, POLE, 6);
-        [0xf2f2f2, 0x1f4fb0, 0xc62828].forEach((c, i) => prop.box(fxp + tx * 0.62, 6.95 - i * 0.27, fzp + tz * 0.62, 1.2, 0.27, 0.03, Math.atan2(nx, nz), C(c))); }
+        prop.box(mx + nx * 1.6, 3.42, mz + nz * 1.6, W2 * 2 + 1.0, 0.24, 3.5, yaw, col, SNOW); lamps.push(mx + nx * 1.5, lampY(3.1, mx, mz), mz + nz * 1.5); steps(b, mx, mz, nx, nz, 3.8, W2 * 2); pool(mx + nx * 2.5, mz + nz * 2.5, 4.5);
+        const fxp = mx + tx * (W2 + 2.5) + nx * 3.5, fzp = mz + tz * (W2 + 2.5) + nz * 3.5; gnd(() => { prop.cyl(fxp, 0, fzp, 7.2, 0.045, POLE, 6);
+        [0xf2f2f2, 0x1f4fb0, 0xc62828].forEach((c, i) => prop.box(fxp + tx * 0.62, 6.95 - i * 0.27, fzp + tz * 0.62, 1.2, 0.27, 0.03, Math.atan2(nx, nz), C(c))); }); }
     }
     if (title) { if (title.length > 44) title = title.slice(0, 43) + '…'; const sw = Math.max(2, Math.min(tw.l - 0.8, 8, Math.max(4, title.length * 0.4))), sh = sw / 4, y0 = Math.max(0.5, Math.min(h - sh - 0.15, school ? 3.75 : tw.cnt ? 4.1 : 3.2)); SG.push({ w: tw, a0: tw.l / 2 - sw / 2, a1: tw.l / 2 + sw / 2, y0, y1: y0 + sh, txt: title, cap: '', g: school ? 6 : 7 }); }
   }
@@ -1196,7 +1195,7 @@ function dkInit() {
       g.scene.matrixAutoUpdate = false; g.scene.updateMatrixWorld(true); g.scene.visible = false; scene.add(g.scene); dkModel = g.scene; dkVis(); renderer.shadowMap.needsUpdate = true;
     }, e => console.warn('dk89', e)); }).catch(e => console.warn('dk89', e));
 }
-const HS = createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small: isTouch, placesOf: b => bPlaces.get(b.i) || [] }); pbrMats.push(...HS.mats); lowMats.push(...HS.mats);
+const HS = createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small: isTouch, bLevel, terrH, placesOf: b => bPlaces.get(b.i) || [] }); pbrMats.push(...HS.mats); lowMats.push(...HS.mats);
 const HS_R = [70, 140, 210]; let hsHid = false;
 function updateHouses(ms) { const hid = !!player.metro; if (HS.update(player.x, player.z, HS_R[qual], hid, !!(dkModel && dkModel.visible), VIEW_CH * CH + 120, ms) || hid !== hsHid) { hsHid = hid; renderer.shadowMap.needsUpdate = true; } }
 function updateChunks(x, z, budget) {
@@ -1678,7 +1677,9 @@ function updateMarks(dt, vx, vz) {
 let weather = 1; try { const v = localStorage.getItem('zael-weather'); if (v !== null && +v >= 0 && +v < 3) weather = +v; } catch (e) {}
 const WX = [{ n: 'ясно', sn: 0, fN: 1.3, fF: 1.35, sun: 1, wx: 1, wz: 0.45, cl: 0.26, st: 0, au: 0.55 }, { n: 'снег', sn: 1, fN: 1, fF: 1, sun: 1, wx: 1, wz: 0.45, cl: 0, st: 0, au: 1 }, { n: 'метель', sn: 1.7, fN: 0.12, fF: 0.2, sun: 0.3, wx: 9, wz: 4, cl: -0.3, st: 1, au: 1.9 }];
 let snowK = 0.6;
-function applyWeather() { const W = WX[weather], M = MODES[mode]; scene.fog.near = M.fogN * W.fN; scene.fog.far = M.fogF * fogK * W.fF; sun.intensity = M.si * W.sun; hemi.intensity = M.hi * (weather === 2 ? 1.7 : 1); snowGeo.setDrawRange(0, Math.min(SN, Math.round(SN * snowK * W.sn))); skyU.top.value.setHex(weather === 0 && mode === 2 ? 0x3f78c0 : M.top); skyU.hor.value.setHex(weather === 0 && mode === 2 ? 0xbcd3ea : M.bg); skyU.uCl.value = W.cl; skyU.uSt.value = W.st; uSpark.value = M.spark * (weather === 2 ? 0.2 : 1); uGlow.value = [0.9, 0.3, 1][mode] * W.sun; WND.fog = scene.fog.far; }
+function applyWeather() { const W = WX[weather], M = MODES[mode]; scene.fog.near = M.fogN * W.fN; scene.fog.far = M.fogF * fogK * W.fF; sun.intensity = M.si * W.sun; hemi.intensity = M.hi * (weather === 2 ? 1.7 : 1); snowGeo.setDrawRange(0, Math.min(SN, Math.round(SN * snowK * W.sn))); skyU.top.value.setHex(weather === 0 && mode === 2 ? 0x3f78c0 : M.top); skyU.hor.value.setHex(weather === 0 && mode === 2 ? 0xbcd3ea : M.bg); skyU.uCl.value = W.cl; skyU.uSt.value = W.st; uSpark.value = M.spark * (weather === 2 ? 0.2 : 1); uGlow.value = [0.9, 0.3, 1][mode] * W.sun; WND.fog = scene.fog.far;
+  const dim = W.sun; skyU.sunCol.value.multiplyScalar(Math.min(1, dim)); AIR.uFg.value.x = skyU.glow.value.r * (1 - W.st); AIR.uFg.value.y = skyU.glow.value.g * (1 - W.st); AIR.uFg.value.z = skyU.glow.value.b * (1 - W.st); Object.assign(AIR.uFs.value, { x: SUN_DIRS[mode].x, y: SUN_DIRS[mode].y, z: SUN_DIRS[mode].z });
+  if (csPass) { csPass.sunDir.copy(SUN_DIRS[mode]); csPass.ray.setHex(M.sc).multiplyScalar([0.42, 0, 0.30][mode] * W.sun); } if (weather === 0 && mode === 2) scene.fog.color.copy(skyU.hor.value); }
 function setWeather(i, say) { weather = i; try { localStorage.setItem('zael-weather', i); } catch (e) {} applyWeather(); if (say) { toastUntil = performance.now() + 2000; elHint.style.display = 'block'; elHint.textContent = 'Погода: ' + WX[i].n; } }
 function updateSnow(dt) { updateWind(dt); const D2 = snowMat.uniforms.uDr.value; const q = uWLoc.value; D2.x += q.x * q.w * dt; D2.z += q.y * q.w * dt; D2.y += q.z * q.z * 0.9 * dt; snowMat.uniforms.uCam.value.copy(camera.position); }
 // exhaust steam in the cold
@@ -2044,8 +2045,8 @@ function metroCarGeo(head) {
 }
 const matMCar = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), mCarGeo = {};
 // passengers underground: unlit like the halls, shaded from the ceiling lamps
-const pedMatMetro = map => new THREE.ShaderMaterial({ vertexColors: true, fog: false, uniforms: { map: { value: map } },
-  vertexShader: '#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vC; varying vec2 vU;\nvoid main() { vec3 objectNormal = normal; vec3 transformed = position; vU = uv;\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n vec3 n = normalize(mat3(modelMatrix) * objectNormal); vC = color * (0.72 + 0.46 * n.y + 0.1 * n.x);\n gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0); }',
+const pedMatMetro = map => new THREE.ShaderMaterial({ vertexColors: true, fog: false, uniforms: { ...TERU, map: { value: map } },
+  vertexShader: '#include <common>\n#include <skinning_pars_vertex>\nvarying vec3 vC; varying vec2 vU;\nvoid main() { vec3 objectNormal = normal; vec3 transformed = position; vU = uv;\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n vec3 n = normalize(mat3(modelMatrix) * objectNormal); vC = color * (0.72 + 0.46 * n.y + 0.1 * n.x);\n vec4 wp = modelMatrix * vec4(transformed, 1.0); wp.y += terS(wp.xyz).x; gl_Position = projectionMatrix * viewMatrix * wp; }',
   fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying vec2 vU;\nvoid main() { gl_FragColor = vec4(vC * texture2D(map, vU).rgb * 1.25, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
 function sitter(k, s) { const m = pedMesh(k, qual ? 'H' : 'L', true), p = Math.random() * 4 | 0; m.skeleton = pedG[k].c.sk[36 + p]; m.scale.set(s, s, s); m.userData.sy = pedG[k].c.e.sy[p] * s; return m; }
 function carPeople(c, head) { const { HW, FY } = MCAR, slots = [], nk = pedG.length; for (const sx of [-1, 1]) for (const [a, b] of [[-6.3, -3.1], [-1.6, 1.6], [3.1, 6.3], [-9.3, -7.8]].concat(head ? [] : [[7.8, 9.3]])) for (let z = a + 0.34; z < b - 0.25; z += 0.58) slots.push([sx, z]);
@@ -2292,27 +2293,16 @@ function drawTransitMap(X, Z, sc, S) {
 const railMap = TR.rails.map(r => ({ k: r[0], p: dec(r, 1) }));
 
 // ------------------------------------------------------------------ time of day
-const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, stars: { value: 0 }, moon: { value: 0 }, uCl: { value: 0 }, uSt: { value: 0 }, uTime, sunDir: { value: new THREE.Vector3(-0.8, 0.06, 0.5).normalize() } };
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, stars: { value: 0 }, moon: { value: 0 }, uCl: { value: 0 }, uSt: { value: 0 }, sunCol: { value: new THREE.Color(0, 0, 0) }, uTime, sunDir: { value: new THREE.Vector3(-0.8, 0.06, 0.5).normalize() } };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
   vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `varying vec3 vDir; uniform vec3 top, hor, glow, sunDir; uniform float stars, uTime, moon, uCl, uSt; ${NOISE}
-    void main(){ vec3 d = normalize(vDir); float h = max(d.y, 0.0); vec3 c = mix(hor, top, pow(h, 0.5));
-      float sd = max(dot(d, sunDir), 0.0); c += glow * (pow(sd, 5.0) * 0.55 + pow(1.0 - h, 7.0) * 0.28 * (0.35 + 0.65 * sd));
-      vec2 cp = d.xz / (abs(d.y) + 0.22); float cl = smoothstep(0.42 + uCl, 0.8 + uCl, fbm(cp * 1.5 + uTime * 0.004)) * smoothstep(0.0, 0.2, d.y);
-      c = mix(c, mix(hor, top, 0.3) * 1.1 + glow * 0.12, cl * 0.6);
-      if (stars > 0.0) { vec3 q = d * 190.0, ip = floor(q); float sv = h21(ip.xy + ip.z * 17.3); float st = step(0.9975, sv) * smoothstep(0.32, 0.0, length(fract(q) - 0.5)) * smoothstep(0.04, 0.3, d.y) * (0.6 + 0.4 * sin(uTime * 2.0 + sv * 900.0)); c += vec3(st) * stars * (1.0 - cl) * 1.6; }
-      if (moon > 0.0) { float md = distance(d, normalize(vec3(0.45, 0.5, -0.6))); c += vec3(1.0, 0.98, 0.9) * moon * (smoothstep(0.035, 0.03, md) * 1.6 + 0.14 * exp(-md * 12.0)) * (1.0 - cl * 0.75); }
-      gl_FragColor = vec4(c, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(hor, 1.0)).rgb, uSt);   // blizzard: the sky is exactly the fog colour
-    }` }));
+  fragmentShader: SKY_FS(NOISE) }));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 let mode = 0, fogK = 0.8; // 0 dusk, 1 night, 2 day
 const MODES = [
-  { top: 0x1f2a52, bg: 0x6a7aa2, fogN: 40, fogF: 780, hemiS: 0x9fb4e6, hemiG: 0x6a7696, hi: 0.3, si: 2.4, cs: 0.45, envS: 0.6, lamp: 150, sc: 0xffc9a0, em: 1.25, glow: true, gl: 0xff8650, stars: 0.3, moon: 0, bS: 0.36, bT: 0.9, spark: 0.35, sn: 0.9, env: 0.9 },
-  { top: 0x05080f, bg: 0x141c33, fogN: 30, fogF: 620, hemiS: 0x5a6ea8, hemiG: 0x3a4460, hi: 0.22, si: 0.6, cs: 0.3, envS: 0.75, lamp: 170, sc: 0x9fb0ff, em: 1.1, glow: true, gl: 0x101830, stars: 1, moon: 1, bS: 0.4, bT: 0.9, spark: 0.3, sn: 0.65, env: 0.8 },
-  { top: 0x93a6c0, bg: 0xcdd6e2, fogN: 60, fogF: 900, hemiS: 0xffffff, hemiG: 0xaab2c0, hi: 0.3, si: 3.9, cs: 0.55, envS: 0.42, lamp: 0, sc: 0xfff4e0, em: 0.0, glow: false, gl: 0x30302c, stars: 0, moon: 0, bS: 0.12, bT: 1.5, spark: 1.6, sn: 1, env: 1 },
+  { top: 0x1f2a52, bg: 0x75809c, fogN: 30, fogF: 900, hemiS: 0xb4b6cc, hemiG: 0x8c8890, hi: 0.75, si: 2.4, cs: 0.45, envS: 0.85, lamp: 150, sc: 0xffc9a0, em: 1.25, glow: true, gl: 0xf09a68, stars: 0.3, moon: 0, bS: 0.36, bT: 0.9, spark: 0.35, sn: 0.9, env: 0.9 },
+  { top: 0x0c0f1a, bg: 0x2b2a31, fogN: 25, fogF: 720, hemiS: 0x9a98a4, hemiG: 0x6e6660, hi: 0.6, si: 0.55, cs: 0.3, envS: 0.75, lamp: 170, sc: 0xc8cede, em: 1.1, glow: true, gl: 0x3a2618, stars: 1, moon: 1, bS: 0.4, bT: 0.9, spark: 0.3, sn: 0.65, env: 0.8 },
+  { top: 0x93a6c0, bg: 0xcdd6e2, fogN: 60, fogF: 900, hemiS: 0xffffff, hemiG: 0xaab2c0, hi: 0.3, si: 3.9, cs: 0.55, envS: 0.42, lamp: 0, sc: 0xfff4e0, em: 0.0, glow: false, gl: 0x6b5a44, stars: 0, moon: 0, bS: 0.12, bT: 1.5, spark: 1.6, sn: 1, env: 1 },
 ];
 const SUN_DIRS = [new THREE.Vector3(-0.8, 0.26, 0.5).normalize(), new THREE.Vector3(0.45, 0.5, -0.6).normalize(), new THREE.Vector3(-0.55, 0.52, 0.42).normalize()];
 // image-based lighting: the procedural sky is filtered into a PMREM environment per time of day (reflections in glass, ice, car paint)
@@ -2320,14 +2310,14 @@ const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), 
 { const es = new THREE.Mesh(sky.geometry, sky.material); es.frustumCulled = false; envScene.add(es); envGnd.rotation.x = -Math.PI / 2; envGnd.position.y = -6; envScene.add(envGnd); }
 function envFor(m) { if (!envRT[m]) { const tk = uTer.value.x; uTer.value.x = 0; const M = MODES[m]; envGnd.material.color.setHex(M.bg).multiplyScalar(m === 2 ? 0.95 : 0.7); const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; envRT[m] = pmrem.fromScene(envScene, 0, 1, 4000); renderer.toneMapping = tm; uTer.value.x = tk; } return envRT[m].texture; }
 uTer.value.x = 1;
-let shOn = false, shR = 85, shEvery = 2, lightsOn = true; const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _st = new THREE.Vector3(), _fw = new THREE.Vector3(), _lb = [];
+const farSh = farShadow(THREE, scene); let shOn = false, shR = 85, shEvery = 2, lightsOn = true; const _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _st = new THREE.Vector3(), _fw = new THREE.Vector3(), _lb = [];
 function updateLights() {
   const d = SUN_DIRS[mode]; camera.getWorldDirection(_fw); _fw.y = 0; _fw.normalize();
   if (shOn) {   // the sun's shadow box follows the camera, snapped to shadow-map texels so shadows do not shimmer
     _st.set(camera.position.x + _fw.x * shR * 0.55, 0, camera.position.z + _fw.z * shR * 0.55); _st.y = hD(_st.x, _st.z, player.dk); _sr.set(0, 1, 0).cross(d).normalize(); _su.copy(d).cross(_sr);
     const ts = 2 * shR / sun.shadow.mapSize.x, a = Math.round(_st.dot(_sr) / ts) * ts, b = Math.round(_st.dot(_su) / ts) * ts, c = _st.dot(d);
     _st.set(0, 0, 0).addScaledVector(_sr, a).addScaledVector(_su, b).addScaledVector(d, c); sun.target.position.copy(_st); sun.position.copy(_st).addScaledVector(d, 280); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
-    if (frame % shEvery === 0) renderer.shadowMap.needsUpdate = true;
+    if (farSh.update(camera.position.x + _fw.x * 150, _st.y, camera.position.z + _fw.z * 150, d) || frame % shEvery === 0) renderer.shadowMap.needsUpdate = true;
   } else { sun.target.position.set(0, 0, 0); sun.position.copy(d); sun.target.updateMatrixWorld(); }
   if (csPass) csPass.uniforms.uLight.value.copy(d).transformDirection(camera.matrixWorldInverse);
   if (frame % 5 === 0 && lightsOn) {   // real point lights on the four nearest street lamps
@@ -2344,8 +2334,8 @@ function setMode(m) {
   const m_ = m; mode = m; const M = MODES[m]; scene.background = new THREE.Color(M.bg); scene.fog.color.setHex(M.bg); scene.fog.near = M.fogN; scene.fog.far = M.fogF * fogK;
   hemi.color.setHex(M.hemiS); hemi.groundColor.setHex(M.hemiG); hemi.intensity = M.hi; sun.intensity = M.si; sun.color.setHex(M.sc);
   matHouse.emissiveIntensity = M.em; HS.matWin.emissiveIntensity = M.em * 0.8; matFac.forEach(m => m.emissiveIntensity = M.em); matShop.emissiveIntensity = M.glow ? 1.5 : 0.2; signEm = M.glow ? 1.25 : 0.12; signMats.forEach(m => m.emissiveIntensity = signEm); if (dkLit) dkLit.emissiveIntensity = M.glow ? 0.9 : 0; dkSign.forEach(m => m.emissiveIntensity = (M.glow ? 1.1 : 0.06) * m.userData.k);
-  skyU.top.value.setHex(M.top); skyU.hor.value.setHex(M.bg); skyU.glow.value.setHex(M.gl); skyU.stars.value = M.stars; skyU.moon.value = M.moon; uSpark.value = M.spark; uGlow.value = [0.9, 0.3, 1][mode]; uSunDir.value.copy(SUN_DIRS[mode]);
-  snowMat.uniforms.uCol.value.setScalar(M.sn); stMat.uniforms.uCol.value.setScalar(M.sn * 0.9); AMB.value.setRGB(...[[0.05, 0.055, 0.08], [0.075, 0.09, 0.15], [0, 0, 0]][m_]); MODES_ENV = M.env * [1.35, 2, 1][m_]; allCarMats.forEach(m => { m.envMapIntensity = MODES_ENV; }); scene.environment = envFor(m_); envS = M.envS; pbrMats.forEach(m => { m.envMapIntensity = envS; }); signMats.forEach(m => { m.envMapIntensity = envS; }); if (csPass) csPass.uniforms.uStr.value = M.cs; matBlob.opacity = shOn ? 0.55 : 1; renderer.shadowMap.needsUpdate = true;
+  skyU.top.value.setHex(M.top); skyU.hor.value.setHex(M.bg); skyU.glow.value.setHex(M.gl); skyU.stars.value = M.stars; skyU.moon.value = M.moon; uSpark.value = M.spark; uGlow.value = [0.9, 0.3, 1][mode]; uSunDir.value.copy(SUN_DIRS[mode]); skyU.sunDir.value.copy(SUN_DIRS[mode]); if (mode === 1) skyU.sunCol.value.setRGB(0, 0, 0); else skyU.sunCol.value.setHex(M.sc).multiplyScalar(mode === 0 ? 0.9 : 1.6);
+  snowMat.uniforms.uCol.value.setScalar(M.sn); stMat.uniforms.uCol.value.setScalar(M.sn * 0.9); AMB.value.setRGB(...[[0.06, 0.06, 0.074], [0.10, 0.096, 0.102], [0, 0, 0]][m_]); MODES_ENV = M.env * [1.35, 2, 1][m_]; allCarMats.forEach(m => { m.envMapIntensity = MODES_ENV; }); scene.environment = envFor(m_); envS = M.envS; pbrMats.forEach(m => { m.envMapIntensity = envS; }); signMats.forEach(m => { m.envMapIntensity = envS; }); if (csPass) csPass.uniforms.uStr.value = M.cs; matBlob.opacity = shOn ? 0.55 : 1; renderer.shadowMap.needsUpdate = true;
   if (bloom) { bloom.strength = M.bS; bloom.threshold = M.bT; }
   applyWeather(); glowOn = M.glow; scene.traverse(o => { if (o.userData.glow) o.visible = glowOn; }); visAll();
 }
@@ -2512,7 +2502,7 @@ document.addEventListener('visibilitychange', () => { if (AC) { if (document.hid
 // ------------------------------------------------------------------ quality levels
 const QUAL = [
   { name: 'низкое', pr: 1, fx: false, msaa: 0, view: 2, fog: 0.6, cars: 26, peds: 26, snow: 0.3, sh: 0, shR: 70, shE: 2, pom: 0, cs: false, lights: false, an: 1 },
-  { name: 'среднее', pr: 1.25, fx: true, msaa: 0, view: 3, fog: 0.8, cars: 40, peds: 45, snow: 0.55, sh: 2048, shR: 80, shE: 2, pom: 10, cs: true, lights: true, an: 4 },
+  { name: 'среднее', pr: 1.25, fx: true, msaa: 4, view: 3, fog: 0.8, cars: 40, peds: 45, snow: 0.55, sh: 2048, shR: 80, shE: 2, pom: 10, cs: true, lights: true, an: 4 },
   { name: 'высокое', pr: 1.75, fx: true, msaa: 4, view: 4, fog: 1, cars: 55, peds: 60, snow: 1, sh: 4096, shR: 115, shE: 1, pom: 20, cs: true, lights: true, an: 8 },
 ];
 let qual = isTouch ? 0 : 1, qualUser = false, qualFrame = 0, toastUntil = 0, curMsaa = 0;
@@ -2521,7 +2511,7 @@ function setQuality(i, say) {
   qual = i; texQual(); const Q = QUAL[i]; renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr));
   if (Q.fx && (!composer || curMsaa !== Q.msaa)) { initFx(Q.msaa); curMsaa = Q.msaa; }
   if (composer) composer.setPixelRatio(renderer.getPixelRatio());
-  shOn = Q.sh > 0; if (sun.castShadow !== shOn || (shOn && sun.shadow.mapSize.x !== Q.sh)) { sun.castShadow = shOn; if (shOn) { sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+  shOn = Q.sh > 0; farSh.set(shOn && !isTouch); if (sun.castShadow !== shOn || (shOn && sun.shadow.mapSize.x !== Q.sh)) { sun.castShadow = shOn; if (shOn) { sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
   if (isTouch) { sun.shadow.bias = -0.0014; sun.shadow.normalBias = 0.3; }
   shR = Q.shR; shEvery = Q.shE; { const c = sun.shadow.camera; c.left = c.bottom = -shR; c.right = c.top = shR; c.updateProjectionMatrix(); }
   { const low = i === 0; for (const m of lowMats) { const has = !!(m.defines && m.defines.LOWQ); if (has !== low) { m.defines = m.defines || {}; if (low) m.defines.LOWQ = 1; else delete m.defines.LOWQ; m.needsUpdate = true; } }
@@ -2677,7 +2667,7 @@ function start(saved) {
   renderer.setAnimationLoop(loop);
 }
 function renderFrame() {   // the camera stands on the relief only while the picture is drawn
-  const y = camera.position.y, sy = sky.position.y, h = player.metro ? 0 : player.ride && player.ride.R.T.n > 1 && onRail(camera.position.x, camera.position.z) ? RB.y0 : hD(camera.position.x, camera.position.z, player.ride ? inDeck(player.x, player.z, 3) : player.inCar ? pcar.dk : player.dk); uTer.value.y = h; camera.position.y = y + h; sky.position.y = sy + h;
+  const y = camera.position.y, sy = sky.position.y, h = player.metro ? 0 : player.ride && player.ride.R.T.n > 1 && onRail(camera.position.x, camera.position.z) ? RB.y0 : hD(camera.position.x, camera.position.z, player.ride ? inDeck(player.x, player.z, 3) : player.inCar ? pcar.dk : player.dk); uTer.value.y = h; camera.position.y = y + h; sky.position.y = sy + h; { const f = scene.fog.color, a = AIR.uFh.value; a.x = f.r; a.y = f.g; a.z = f.b; }
   if (fx && composer) composer.render(); else renderer.render(scene, camera); camera.position.y = y; sky.position.y = sy; camera.updateMatrixWorld(); }
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; frame++;
@@ -2699,7 +2689,7 @@ function loop(now) {
   if (window.__noRender) return;
   updateGround(); updateLights(); renderFrame();
 }
-window.__game = { bridges, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, sigNodes, nodeEdges, sigState, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
+window.__game = { bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, sigNodes, nodeEdges, sigState, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 </script>
 </body>
