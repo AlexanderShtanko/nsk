@@ -1765,7 +1765,10 @@ function updatePlayer(dt) { if (isTouch) touchMode(); if (player.slide) { update
         const k = player.ice ? Math.min(1, dt * (go ? 1.7 : 1.1)) : 1; player.vx += (tx - player.vx) * k; player.vz += (tz - player.vz) * k;
         const dx = player.vx * dt, dz = player.vz * dt, x0 = player.x, z0 = player.z;
         const bl = (x, z) => { const p = player.dk ? 0 : UND.pass(player, x, z); return p ? p === 1 : blocked(x, z, 0.35); };
-        if (!bl(player.x + dx, player.z + dz)) { player.x += dx; player.z += dz; } else if (!bl(player.x + dx, player.z)) { player.x += dx; player.vz = 0; } else if (!bl(player.x, player.z + dz)) { player.z += dz; player.vx = 0; } else player.vx = player.vz = 0; if (!player.uc) deckStep(player, 0.4, x0, z0);
+        if (!bl(player.x + dx, player.z + dz)) { player.x += dx; player.z += dz; } else {   // along a wall, round a corner or a tree: the nearest free direction, on the side taken a moment ago, so that nobody sticks to an angle
+          let ok = false; const sd = player.sld || 1; for (let i = 1; i < 9 && !ok; i++) { const t = (i + 1 >> 1) * 0.36 * (i & 1 ? sd : -sd), c = Math.cos(t), q = Math.sin(t), X = (dx * c - dz * q) * c, Z = (dx * q + dz * c) * c; if (!bl(player.x + X, player.z + Z)) { player.x += X; player.z += Z; player.sld = Math.sign(t); ok = true; if (dt > 0) { player.vx = X / dt; player.vz = Z / dt; } } }
+          if (!ok) { if (!player.dk && !player.uc && bl(player.x, player.z) && !solidAt(player.x, player.z) && !solidAt(player.x + dx, player.z + dz)) { player.x += dx; player.z += dz; } else player.vx = player.vz = 0; } }   // something has been built or parked right over the walker: let him out
+        if (!player.uc) deckStep(player, 0.4, x0, z0);
         if (!player.dk || player.uc) { const d = UND.settle(player); if (d) { goHall(d); return; } player.roof = !player.uc && UG.solid(player.x, player.z); }
         player.bob += (go ? sp : 0) * dt * 1.9 * (player.ice ? 1.3 : 1); } else { player.vx = player.vz = 0; }
       const lat = player.ice ? (player.vx - tx) * fz - (player.vz - tz) * fx : 0; player.roll += (Math.max(-0.07, Math.min(0.07, lat * 0.02)) - player.roll) * Math.min(1, dt * 4); }
