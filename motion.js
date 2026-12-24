@@ -3,7 +3,7 @@
 const G0 = 9.81, clamp = (v, a, b) => v < a ? a : v > b ? b : v, sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const angN = a => a - Math.round(a / 6.283185) * 6.283185;
 
-export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, obstAt, iceN, inSquare, R, weather(), cars() -> flat list of [x, z, yaw, half length, vx, vz, ref]
+export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, obstAt, iceN, inSquare, inW, weather(), cars() -> flat list of [x, z, yaw, half length, vx, vz, ref]
   const S = { mu: 0.6, rr: 0.015, dv: 0, rough: 0, k: 'road' };
   function surface(x, z, o = S) {
     const n = W.nearestEdge(x, z, 14, e => e.cls < 14); let k = 'snow';
@@ -13,7 +13,7 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
     if (k !== 'road' && k !== 'snow' && 0.6 * W.iceN(x * 0.16, z * 0.16) + 0.4 * W.iceN(x * 0.45 + 17, z * 0.45 + 17) > 0.56) { o.mu = 0.17; o.k = 'ice'; }
     if (W.weather() === 2) o.mu *= 0.85; return o;
   }
-  const solid = (x, z, r) => W.solidAt(x, z) || W.obstAt(x, z, r) || x * x + z * z > (W.R - 15) ** 2;
+  const solid = (x, z, r) => W.solidAt(x, z) || W.obstAt(x, z, r) || !W.inW(x, z, -15);
   // direction out of whatever stands at (x, z): the average of the free directions around the point
   function outward(x, z, r, o) { let nx = 0, nz = 0; for (const q of [0.35, 0.8, 1.5]) { for (let i = 0; i < 16; i++) { const a = i * 0.3927, c = Math.cos(a), s = Math.sin(a); if (!solid(x + c * q, z + s * q, r)) { nx += c; nz += s; } } if (Math.hypot(nx, nz) > 1) break; } const l = Math.hypot(nx, nz); if (l < 0.5) return false; o[0] = nx / l; o[1] = nz / l; return true; }
   // ---------------------------------------------------------------- car: single-track model with tyre slip, a friction circle, weight transfer, gearbox
