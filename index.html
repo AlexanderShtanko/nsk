@@ -2524,7 +2524,7 @@ function nskSun() { const now = new Date(Date.now() + 7 * 3600e3), R = Math.PI /
   const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H)), az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(lat) - Math.sin(lat) * Math.cos(H));
   return { el, az, hh: now.getUTCHours(), mm: now.getUTCMinutes() }; }
 function setTimeAuto(on, say) { autoTime = on; try { localStorage.setItem('zael-time', on ? 'auto' : mode); } catch (e) {} if (on) tickClock(true); if (say && on) { toastUntil = performance.now() + 2500; elHint.style.display = 'block'; elHint.textContent = 'Время как сейчас в Новосибирске — ' + $('clock').textContent.replace('Новосибирск ', ''); } }
-function tickClock(force) { const t = nskSun(); $('clock').textContent = 'Новосибирск ' + String(t.hh).padStart(2, '0') + ':' + String(t.mm).padStart(2, '0'); if (!autoTime) return;
+let nskHour = 13; function tickClock(force) { const t = nskSun(); nskHour = t.hh + t.mm / 60; $('clock').textContent = 'Новосибирск ' + String(t.hh).padStart(2, '0') + ':' + String(t.mm).padStart(2, '0'); if (!autoTime) return;
   const m = t.el > 0.07 ? 2 : t.el > -0.105 ? 0 : 1;
   if (m !== 1) { const e = Math.max(m === 2 ? 0.17 : 0.13, t.el); SUN_DIRS[m].set(Math.cos(e) * Math.sin(t.az), Math.sin(e), -Math.cos(e) * Math.cos(t.az)).normalize(); }
   if (m !== mode || force) setMode(m); }
@@ -2863,7 +2863,7 @@ function loop(now) {
   updateAgents(dt, player.x, player.z, vx, vz); updateMetroPeople(dt); updateStopPeople(dt);
   updateChunks(player.x + vx * 4, player.z + vz * 4, 0);
   updateHouses(); TRF.lights(time); updateFarCull(); updateSnowVol(); updateTrees(performance.now()); if (started) { updateMarks(dt, vx, vz); updateAudio(dt, vx, vz); }
-  uTime.value = time; updateSnow(dt); LIFE.update(dt, time, player.x, player.z, { on: started && !player.metro, night: mode === 1, storm: weather === 2, q: qual }); AMB2.update(dt, time, { started, under: !!player.metro, night: mode === 1, storm: weather === 2, inCar: player.inCar || !!player.ride }); updateBirds(dt); updateGoal(); updateBreath(dt); updateSteam(dt); sky.position.copy(camera.position);
+  uTime.value = time; updateSnow(dt); LIFE.update(dt, time, player.x, player.z, { on: started && !player.metro, night: mode === 1, storm: weather === 2, q: qual }); AMB2.update(dt, time, { started, under: !!player.metro, night: mode === 1, dusk: mode === 0 && !(autoTime && nskHour < 12), hour: autoTime ? nskHour : mode ? 13 : 17, snow: weather === 1, storm: weather === 2, inCar: player.inCar || !!player.ride }); updateBirds(dt); updateGoal(); updateBreath(dt); updateSteam(dt); sky.position.copy(camera.position);
   if (started) { fpsAcc = fpsAcc * 0.97 + dt * 0.03; if (!qualUser && !window.__noAuto && qual > 0 && frame - qualFrame > 150 && fpsAcc > 0.034) setQuality(qual - 1, true); }
   if (frame % 300 === 0) tickClock(false);
   if (frame % 12 === 0) { visCx = Math.floor(player.x / CH) + 64; visCz = Math.floor(player.z / CH) + 64; visAll(); }
