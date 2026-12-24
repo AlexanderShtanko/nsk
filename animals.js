@@ -7,6 +7,9 @@ export async function loadAnimals(THREE, base = './zoo/') {
   const at = (T, [o, n]) => new T(raw.buffer, o, n), M = {};
   for (const k in J.m) { const e = J.m[k], g = new THREE.BufferGeometry(), p = Float32Array.from(at(Int16Array, e.p), v => v * e.s / 32767);
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, e.n), 3, true)); g.setIndex(new THREE.BufferAttribute(at(Uint16Array, e.i), 1));
+    { const N = g.attributes.normal.array, I = g.index.array, F = new Map(), key = i => p[i * 3] + ',' + p[i * 3 + 1] + ',' + p[i * 3 + 2]; let lost = false; for (let i = 0; i < N.length; i += 3) if (Math.abs(N[i]) + Math.abs(N[i + 1]) + Math.abs(N[i + 2]) < 8) lost = true;   // vertices without a normal get one from the faces around them
+      if (lost) { for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; for (let j = 0; j < 3; j++) { const k = key(I[t + j]), f = F.get(k) || [0, 0, 0]; for (let i = 0; i < 3; i++) f[i] += n[i]; F.set(k, f); } }
+        for (let i = 0; i < N.length; i += 3) if (Math.abs(N[i]) + Math.abs(N[i + 1]) + Math.abs(N[i + 2]) < 8) { const f = F.get(key(i / 3)) || [0, 1, 0], l = Math.hypot(...f); for (let j = 0; j < 3; j++) N[i + j] = l > 1e-12 ? Math.round(f[j] / l * 127) : j === 1 ? 127 : 0; } } }
     if (e.uv) g.setAttribute('uv', new THREE.BufferAttribute(at(Uint16Array, e.uv), 2, true));
     if (e.c) g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(at(Uint8Array, e.c), v => (v / 255) ** 2), 3));
     if (e.t) g.setAttribute('aT', new THREE.BufferAttribute(Float32Array.from(at(Uint8Array, e.t), (v, i) => i % 2 ? v / 255 : v / 60), 2));

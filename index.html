@@ -139,7 +139,7 @@ import * as THREE from './vendor.js';
 import { GLTFLoader } from './gltf.js';
 import { createHouses } from './houses.js';
 import { createMotion } from './motion.js';
-import { AIR, patchChunks, lightPass, farShadow, SKY_FS } from './fx.js';
+import { AIR, patchChunks, lightPass, farShadow, SKY_FS, SOUND } from './fx.js';
 import { createTraffic } from './traffic.js';
 import { createCabin, EYE, limbsGeo } from './cabin.js';
 import { Rig, mkSkel, sit } from './pose.js';
@@ -413,9 +413,10 @@ function initFx(msaa) { try {
   csPass = lightPass(THREE, camera);
   composer.addPass(csPass);
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.6, 0.85); composer.addPass(bloom);
+  { const m = bloom.materialHighPassFilter, f = m.fragmentShader, q = f.replace('void main() {', SOUND + 'void main() {').replace(/vec4 texel = texture2D\( ?tDiffuse, vUv ?\);/, '$& texel.rgb = sound(texel.rgb);'); if (!q.includes('texel.rgb = sound') || !q.includes('vec3 sound')) console.warn('bloom guard'); m.fragmentShader = q; }
   grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime, uVig: { value: 0.4 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform float uTime, uVig; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 b4 = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb; c.rgb = clamp(c.rgb + (c.rgb - b4 * 0.25) * 0.28, c.rgb * 0.75, c.rgb * 1.3); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; c.rgb += (hh(vUv * 800.0 + fract(uTime) * 10.0) - 0.5) * 0.02 * max(c.r, max(c.g, c.b)); gl_FragColor = c; }' });
+    fragmentShader: SOUND + 'uniform sampler2D tDiffuse; uniform float uTime, uVig; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); c.rgb = sound(c.rgb); vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 b4 = sound(texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb); c.rgb = clamp(c.rgb + (c.rgb - b4 * 0.25) * 0.28, c.rgb * 0.75, c.rgb * 1.3); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; c.rgb += (hh(vUv * 800.0 + fract(uTime) * 10.0) - 0.5) * 0.02 * max(c.r, max(c.g, c.b)); gl_FragColor = c; }' });
   composer.addPass(grade); composer.addPass(new OutputPass());
 } catch (e) { composer = null; csPass = null; fx = false; } }
 initFx(0);

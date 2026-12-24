@@ -2,6 +2,9 @@
 export const AIR = { uFh: { value: { x: .5, y: .5, z: .5 } }, uFg: { value: { x: 0, y: 0, z: 0 } }, uFs: { value: { x: 0, y: 1, z: 0 } } };
 
 export function patchChunks(THREE) { const SC = THREE.ShaderChunk, SL = THREE.ShaderLib, rep = (k, a, b) => { if (!SC[k].includes(a)) throw new Error('chunk ' + k); SC[k] = SC[k].replace(a, b); };
+  // a model may hold a vertex without a normal: normalize(0) is not a number, and one such pixel is enough for the glow to black out half the screen
+  rep('normal_vertex', 'vNormal = normalize( transformedNormal );', 'vNormal = dot(transformedNormal, transformedNormal) > 1e-12 ? normalize(transformedNormal) : vec3(0.0, 0.0, 1.0);');
+  rep('normal_fragment_begin', 'vec3 normal = normalize( vNormal );', 'vec3 normal = dot(vNormal, vNormal) > 1e-10 ? normalize(vNormal) : vec3(0.0, 0.0, 1.0);');
   // AgX-like curve: bright colours lose saturation gently instead of turning into neon; a little contrast and warmth on top
   { const s = SC.tonemapping_pars_fragment, i = s.indexOf('vec3 ACESFilmicToneMapping'), j = s.indexOf('{', i); let d = 0, k = j; do { if (s[k] === '{') d++; else if (s[k] === '}') d--; k++; } while (d);
     SC.tonemapping_pars_fragment = s.slice(0, i) + `vec3 ACESFilmicToneMapping( vec3 color ) {
@@ -40,6 +43,8 @@ export function patchChunks(THREE) { const SC = THREE.ShaderChunk, SL = THREE.Sh
   { const k = SC.lights_fragment_begin, i = k.indexOf('directionalLight = directionalLights[ i ]'), q = 'RE_Direct( directLight,', j = k.indexOf(q, i), e = k.indexOf(';', j) + 1; SC.lights_fragment_begin = k.slice(0, j) + '\n#if UNROLLED_LOOP_INDEX == 0 || NUM_DIR_LIGHT_SHADOWS < 2\n' + k.slice(j, e) + '\n#endif\n' + k.slice(e); }
 }
 
+// the glow never starts from a broken value (also when the light pass is off)
+export const SOUND = 'vec3 sound(vec3 v){ uvec3 e = floatBitsToUint(v) & 0x7f800000u; return e.x == 0x7f800000u || e.y == 0x7f800000u || e.z == 0x7f800000u ? vec3(0.0) : clamp(v, 0.0, 400.0); }\n';
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 // ambient occlusion (creases and house feet) + contact shadows + sun shafts, computed small and joined with the picture with respect to depth
 export function lightPass(THREE, camera) {
@@ -55,7 +60,10 @@ export function lightPass(THREE, camera) {
     for (int i = 0; i < 14; i++) { float f = (float(i) + j) / 14.0, a = (float(i) + j) * 2.39996; vec2 uv = vUv + vec2(cos(a), sin(a)) * as * pr * f * f * 1.0 + vec2(cos(a), sin(a)) * uPx; vec3 v = vpos(uv) - P; float L = length(v); oc += max(dot(N, v) / (L + 0.001) - 0.09 - D * 0.0006, 0.0) * (1.0 - smoothstep(R * 0.6, R * 1.3, L)); }
     float ao = clamp(1.0 - oc / 14.0 * 2.3, 0.0, 1.0); gl_FragColor = vec4(mix(ao, 1.0, smoothstep(90.0, 160.0, D)), 1.0 - sh, clamp(D / 160.0, 0.0, 1.0), 1.0); }`);
   const mR = mk(`void main(){ vec2 st = (uSun.xy - vUv) / 26.0 * 0.9; vec2 uv = vUv + st * ign(gl_FragCoord.xy); float s = 0.0, w = 1.0, t = 0.0; for (int i = 0; i < 26; i++) { vec2 q = clamp(uv, 0.001, 0.999); s += w * step(0.99999, texture2D(tDepth, q).x); t += w; w *= 0.965; uv += st; } vec2 e = (vUv - uSun.xy) * vec2(uProj[1][1] / uProj[0][0], 1.0); gl_FragColor = vec4(vec3(s / t * exp(-dot(e, e) * 1.6) * uSun.z), 1.0); }`);
-  const mC = mk(`void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = texture2D(tDepth, vUv).x; if (d < 0.99999) { float D = clamp(-vz(d) / 160.0, 0.0, 1.0), wt = 0.0; vec2 s = vec2(0.0);
+  // a single broken value (not a number, or infinite) would be smeared by the glow into a black rectangle over half the screen: such a pixel takes the colour of its sound neighbours
+  const mC = mk(`bool bad(vec3 v){ uvec3 e = floatBitsToUint(v) & 0x7f800000u; return e.x == 0x7f800000u || e.y == 0x7f800000u || e.z == 0x7f800000u; }
+    vec4 clean(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tDiffuse, 0) - 1; vec4 c = texelFetch(tDiffuse, p, 0); if (bad(c.rgb)) { vec3 s = vec3(0.0); float n = 0.0; for (int i = 0; i < 8; i++) { int r = i < 4 ? 1 : 3; ivec2 o = (i & 1) == 0 ? ivec2((i & 2) == 0 ? r : -r, 0) : ivec2(0, (i & 2) == 0 ? r : -r); vec3 q = texelFetch(tDiffuse, clamp(p + o, ivec2(0), m), 0).rgb; if (!bad(q)) { s += clamp(q, 0.0, 400.0); n += 1.0; } } c.rgb = n > 0.0 ? s / n : vec3(0.0); } return vec4(clamp(c.rgb, 0.0, 400.0), 1.0); }
+    void main(){ vec4 c = clean(); float d = texture2D(tDepth, vUv).x; if (d < 0.99999) { float D = clamp(-vz(d) / 160.0, 0.0, 1.0), wt = 0.0; vec2 s = vec2(0.0);
       for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec4 a = texture2D(tL, vUv + (vec2(float(x), float(y)) + 0.5) * uPx); float w = 1.0 / (0.02 + abs(a.z - D) / (D + 0.004) * 6.0); s += a.xy * w; wt += w; } s /= wt;
       float ao = mix(1.0, s.x, uAo), k = smoothstep(1.6, 4.5, max(c.r, max(c.g, c.b))); vec3 tint = mix(vec3(0.9, 0.96, 1.1), vec3(1.0), ao); c.rgb *= mix(vec3(ao) * tint, vec3(1.0), k) * mix(1.0, s.y, uStr * (1.0 - k)); }
     c.rgb += uRay * texture2D(tR, vUv).r; gl_FragColor = c; }`);
