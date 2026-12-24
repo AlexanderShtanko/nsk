@@ -30,6 +30,13 @@ Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache
 Hatchback: osrf/gazebo_models, Nathan Koenig, https://github.com/osrf/gazebo_models - CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
 Sedan: Webots TeslaModel3, Cyberbotics, https://github.com/cyberbotics/webots - CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; badges removed
 
+== Animals (animals.js, zoo/) ==
+Dogs and the fox (husky, hound, mastiff, fox in zoo/animals.json; zoo/*.jpg): from 0 A.D., (c) Wildfire Games, http://www.wildfiregames.com/ , https://github.com/0ad/0ad
+Creative Commons Attribution-Share Alike 3.0, http://creativecommons.org/licenses/by-sa/3.0/
+CHANGED here: scaled, merged into one mesh, animations re-timed and partly moved from one animal to another, textures resized, recoloured and filled at the seams, fur shells added.
+These changed models and textures remain under the same licence, CC BY-SA 3.0.
+Squirrels, bullfinches, tits, pigeons and crows: modelled for this project.
+
 == Recorded sounds (snd/) ==
 Clips from the ESC-50 dataset (https://github.com/karolpiczak/ESC-50) that are individually released under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/); shortened and mixed.
 Freesound ids: 181132, 182795 (keweldog), 156227 (akame), 75162 (nigelcoop), 138344 (UncleSigmund), 122104 (rickyjezz), 199261, 184575, 164243 (caculo), 235956 (mffm), 159445 (felix.blume).

@@ -41,6 +41,7 @@ python3 -m http.server 8000
 | `houses.js` | детальные фасады домов |
 | `places.js`, `addr.json` | стеклянный шар и фонтан у «Глобуса», «Бутон» и торговый ряд на площади Ленина, Центральный парк, набережная, таблички с адресами |
 | `wild.js` | ботанический сад с оврагами, белки, птицы у кормушек, лыжники, собаки, дворники |
+| `animals.js`, `zoo/` | модели и мех зверей и птиц: собаки, лиса, белки, снегири, синицы, голуби, вороны |
 | `lenin.js` | отдельные здания: оперный театр, «Глобус», цирк, вокзал, лицей «Ор Авнер», центр «Лев» и другие |
 | `vendor.js`, `gltf.js` | three.js r160 и загрузчик моделей |
 | `data.json`, `transit.json` | карта, маршруты и остановки |
@@ -52,4 +53,5 @@ python3 -m http.server 8000
 
 Карта: © участники [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL) и [Overture Maps](https://docs.overturemaps.org/attribution/).
 Рельеф: [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), © DLR e.V. 2010–2014 и © Airbus Defence and Space GmbH 2014–2018, предоставлено COPERNICUS, Европейским союзом и ESA.
+Собаки и лиса: из игры [0 A.D.](https://github.com/0ad/0ad), © [Wildfire Games](http://www.wildfiregames.com/), [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/), изменены и распространяются на тех же условиях.
 Лицензии моделей и библиотек перечислены в [`licenses.txt`](licenses.txt).
