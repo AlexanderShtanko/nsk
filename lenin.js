@@ -1,5 +1,6 @@
 // Landmarks: Lenin Square, the circus, the Beit Menachem centre, the Globus theatre, Royal Park, the zoo, school 120, the railway station - buildings that no series of houses can stand for. Outlines are OpenStreetMap; heights, positions of the figures
 // and details were worked out by eye from street photographs, so they are approximate. Coordinates: metres east (x) and north (y) of the start.
+import { createMarks } from './marks.js';
 const FLOOD = [0, 0, 0, 0, -2, 0];   // a wall washed by architectural lighting at night
 const flat = a => a.flatMap(([x, y]) => [x, -y]);
 export const PLAZA = [
@@ -19,7 +20,7 @@ const GARDEN = [[[1214, -2724.4], [1293, -2713.6]], [[1302.6, -2716], [1304.6, -
 // street railings of Kalinin Square, the station's retaining wall and the low wall by the suburban station
 const RAILS = [[[702.5, 352], [712.5, 288]], [[590, 485], [597, 468], [607, 446]], [[747, 522.5], [817, 571.5]]], WALL = { a: [-304, -2217], b: [-272, -2292], l: 81.54, h: 4.4, crest: 3, foot: 11 }, LOWW = [[-247, -2305], [-240, -2309.6], [-232, -2312], [-225, -2311.5]];
 const chain = l => l.slice(1).map((b, i) => [l[i], b]), wallAt = (p, q) => { const u = [(WALL.b[0] - WALL.a[0]) / WALL.l, (WALL.b[1] - WALL.a[1]) / WALL.l]; return [WALL.a[0] + u[0] * p - u[1] * q, WALL.a[1] + u[1] * p + u[0] * q]; };
-const LINES = [...GARDEN, ...RAILS.flatMap(chain), ...chain(LOWW), [wallAt(0, 0), wallAt(WALL.l, 0)], [wallAt(0, 0), wallAt(0, WALL.foot)], [wallAt(WALL.l, 0), wallAt(WALL.l, WALL.foot)], [[653, 460.5], [663.5, 467]], [[663.5, 467], [654.5, 475.5]], [[654.5, 475.5], [653, 460.5]]].map(([a, b]) => [a, b, Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]);
+const LINES = [...GARDEN, ...RAILS.flatMap(chain), ...chain(LOWW), ...chain([[-609.8, -8311], [-607.5, -8308.7], [-605.2, -8311], [-607.5, -8313.3], [-609.8, -8311]]), [wallAt(0, 0), wallAt(WALL.l, 0)], [wallAt(0, 0), wallAt(0, WALL.foot)], [wallAt(WALL.l, 0), wallAt(WALL.l, WALL.foot)], [[653, 460.5], [663.5, 467]], [[663.5, 467], [654.5, 475.5]], [[654.5, 475.5], [653, 460.5]]].map(([a, b]) => [a, b, Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]);
 export function fenceAt(x, z, r) { for (const [a, b, x0, x1, y0, y1] of LINES) { if (x < x0 - r || x > x1 + r || -z < y0 - r || -z > y1 + r) continue; const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (-z - a[1]) * dy) / (dx * dx + dy * dy))); if (Math.hypot(x - a[0] - dx * t, -z - a[1] - dy * t) < r) return true; } return false; }
 // the terrace and steps before the Globus theatre: height of the ground at a point of the map
 const GLB = { R: null }; const STR = { t: 3, n: 8, w: 0.9, h: 0.15 };
@@ -28,8 +29,8 @@ export function stairH(x, z) { const bk = bankH(x, z); if (bk) return bk; const 
 export function createLandmarks({ THREE, L, TS, AT, SN }) {
   const C = h => new THREE.Color(h), PI = Math.PI, BRZ = C(0x3f4541), GRN = C(0x5d5f60), CRM = C(0xe6dfcd), STN = C(0xddd0b4), DKS = C(0x44474a), GREEN = C(0x93bfa6), BRICK = C(0xc98a7a), DARK = C(0x2b2d31), WHITE = C(0xf2f1ec);
   // a frame with its own axes: p along the front, q out of the front, y up
-  const frame = (B, ox, oy, a) => { const px = Math.cos(a), py = Math.sin(a), qx = -py, qy = px, W = (p, q, y) => [ox + px * p + qx * q, y, -(oy + py * p + qy * q)], N = (p, q, y = 0) => [px * p + qx * q, y, -(py * p + qy * q)];
-    const quad = (a, b, c, d, n, lay, col, u, v, w, r) => { const s = TS[lay]; B.quad(a, b, c, d, n, lay, col, [0, 0, u / s, 0, u / s, v / s, 0, v / s], w || (lay === L.snow ? null : FLOOD), r); };
+  const frame = (B, ox, oy, a, fl = FLOOD) => { const px = Math.cos(a), py = Math.sin(a), qx = -py, qy = px, W = (p, q, y) => [ox + px * p + qx * q, y, -(oy + py * p + qy * q)], N = (p, q, y = 0) => [px * p + qx * q, y, -(py * p + qy * q)];
+    const quad = (a, b, c, d, n, lay, col, u, v, w, r) => { const s = TS[lay]; B.quad(a, b, c, d, n, lay, col, [0, 0, u / s, 0, u / s, v / s, 0, v / s], w || (lay === L.snow ? null : fl), r); };
     const wall = (p0, q0, p1, q1, y0, y1, lay, col, w, r) => { const l = Math.hypot(p1 - p0, q1 - q0); quad(W(p0, q0, y0), W(p1, q1, y0), W(p1, q1, y1), W(p0, q0, y1), N((q1 - q0) / l, -(p1 - p0) / l), lay, col, l, y1 - y0, w, r); };   // outside is to the right of p0 -> p1
     const top = (p0, p1, q0, q1, y, lay = L.snow, col = SN, n = 1) => quad(W(p0, q0, y), W(p1, q0, y), W(p1, q1, y), W(p0, q1, y), [0, n, 0], lay, col, p1 - p0, q1 - q0);
     const box = (p0, p1, q0, q1, y0, y1, lay, col, snow = true) => { wall(p0, q0, p1, q0, y0, y1, lay, col); wall(p1, q0, p1, q1, y0, y1, lay, col); wall(p1, q1, p0, q1, y0, y1, lay, col); wall(p0, q1, p0, q0, y0, y1, lay, col); top(p0, p1, q0, q1, y1, snow ? L.snow : lay, snow ? SN : col); if (y0 > 1) top(p0, p1, q0, q1, y0, lay, col, -1); };
@@ -313,5 +314,5 @@ export function createLandmarks({ THREE, L, TS, AT, SN }) {
     16291: (B, ob, b) => { stalin(B, b, { up: 0xbdb096, lo: 0x9d937f, tr: 0xc9bea6, front: [[1, 2], [2, 3], [3, 4]] }); const m = [660.3, 343.5], e = [601.3, 371.8]; text(B, m, e, 0.25, 26.6, 2.1, 'РАЙФФАЙЗЕН', C(0xf2d02c), 0.3); const F = frame(B, m[0], m[1], Math.atan2(e[1] - m[1], e[0] - m[0])); F.box(4, 27, 0.3, 0.4, 25.6, 26.2, L.plain, CAST, false); kalinin(B); },
     16272: (B, ob, b) => stalin(B, b, { up: 0xaca493, lo: 0x827d74, tr: 0xb8b09f, front: [[0, 1], [0, 7], [6, 7]] }),
     16295: (B, ob, b) => { stalin(B, b, { up: 0xb7b4a8, lo: 0x8b8c8c, tr: 0xc4c2b8, front: [[5, 6], [6, 7], [0, 7]] }); const F = frame(B, 583.7, 504.9, Math.atan2(41.4, 46.5)); for (let p = 40; p < 56; p += 3) F.limb([p, 2, 25], [p, 2, 27], 0.08, 0.08, 4, CAST); F.box(39, 56, 1.8, 2.2, 26.8, 31.4, L.plain, C(0xd9d2cf)); },
-    16297: (B, ob, b) => plant(B, b), 4952: (B, ob, b) => mall(B, b), 15901: (B, ob, b) => royal(B, b), 13866: zoo, 16613: school };
+    16297: (B, ob, b) => plant(B, b), 4952: (B, ob, b) => mall(B, b), 15901: (B, ob, b) => royal(B, b), 13866: zoo, 16613: school, ...createMarks({ THREE, L, AT, SN, C, frame, text, cap, arch, FONT, BRZ }) };
 }
