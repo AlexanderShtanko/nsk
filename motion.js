@@ -80,15 +80,16 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
   // ---------------------------------------------------------------- skis: h = direction of the skis (same sense as the look yaw: 0 looks to -z)
   const sk = {}; let fell = 0;
   function skiReset(s, yaw) { Object.assign(s, { h: yaw, vx: 0, vz: 0, Y: null, vY: 0, air: 0, ph: 0, push: 0, lean: 0, crouch: 0, fall: 0, edge: 0, v: 0, hop: false }); }
+  const KIT0 = { push: 1, mu: 1, top: 1 };
   function ski(p, s, dt, f, r, yaw, sprint, jump) {
     surface(p.x, p.z, sk); const g = W.terrG(p.x, p.z, 1.5), gx = g[0], gz = g[1]; if (s.fall > 0) { s.fall -= dt; f = r = 0; }
     const dh = angN(yaw - s.h), v0 = Math.hypot(s.vx, s.vz), rate = 3.4 / (1 + v0 * 0.12); const oh = s.h; s.h += clamp(dh, -rate * dt, rate * dt); s.turn = (s.h - oh) / Math.max(dt, 1e-3);
     const ux = -Math.sin(s.h), uz = -Math.cos(s.h), rx = -uz, rz = ux; let v = s.vx * ux + s.vz * uz, l = s.vx * rx + s.vz * rz; const slope = gx * ux + gz * uz, side = gx * rx + gz * rz;
-    s.slope = slope; s.side = side; s.surf = sk.k; const onSnow = sk.k !== 'road', mu = W.run && W.run(p.x, p.z) ? 0.014 : sk.k === 'snow' ? 0.038 : sk.k === 'ice' ? 0.02 : sk.k === 'road' ? 0.16 : 0.032;
+    s.slope = slope; s.side = side; s.surf = sk.k; const onSnow = sk.k !== 'road', mu = W.run && W.run(p.x, p.z) ? 0.014 : sk.k === 'snow' ? 0.038 : sk.k === 'ice' ? 0.02 : sk.k === 'road' ? 0.16 : 0.032, kt = s.kit || KIT0;
     if (s.air < 0.06) {
-      const plough = f < 0 ? -f : 0, vm = sprint ? 8.5 : 5.6; let a = -G0 * slope; s.push = 0;
-      if (f > 0) { const w = Math.max(0, 1 - Math.max(0, v) / vm); a += (sprint ? 3.4 : 2.3) * f * w; s.push = v < vm ? f * (0.4 + 0.6 * w) : 0; if (slope > 0.02 && v < 1.5) { const climb = clamp(1.3 - slope * 1.8, 0.35, 1.2); if (v < climb) { v += (climb - v) * Math.min(1, dt * 5); a = Math.max(a, 0); } } }   // herringbone steps up a slope
-      const fr = G0 * mu + plough * 3.6 + Math.abs(s.turn) * Math.min(v0, 12) * 0.05 + 0.0042 * v * v; if (f <= 0 && Math.abs(v) < 0.25 && G0 * Math.abs(slope) < G0 * (mu + 0.045) + plough * 5) { v = 0; a = 0; } else { v += a * dt; v -= Math.sign(v) * Math.min(Math.abs(v), fr * dt); }
+      const plough = f < 0 ? -f : 0, vm = (sprint ? 8.5 : 5.6) * kt.top; let a = -G0 * slope; s.push = 0;
+      if (f > 0) { const w = Math.max(0, 1 - Math.max(0, v) / vm); a += (sprint ? 3.4 : 2.3) * kt.push * f * w; s.push = v < vm ? f * (0.4 + 0.6 * w) : 0; if (slope > 0.02 && v < 1.5) { const climb = clamp(1.3 - slope * 1.8, 0.35, 1.2); if (v < climb) { v += (climb - v) * Math.min(1, dt * 5); a = Math.max(a, 0); } } }   // herringbone steps up a slope
+      const fr = G0 * mu * kt.mu + plough * 3.6 + Math.abs(s.turn) * Math.min(v0, 12) * 0.05 + 0.0042 * v * v; if (f <= 0 && Math.abs(v) < 0.25 && G0 * Math.abs(slope) < G0 * (mu + 0.045) + plough * 5) { v = 0; a = 0; } else { v += a * dt; v -= Math.sign(v) * Math.min(Math.abs(v), fr * dt); }
       if (v < 0) v = Math.max(v, f > 0 ? 0 : -1.2);
       const grip = onSnow ? 13 : 7, dl = Math.min(Math.abs(l), grip * dt), nl = l - Math.sign(l) * dl; s.edge = dl / Math.max(dt, 1e-3) / grip * Math.min(1, v0 / 5); if (v > 0) v += Math.max(0, Math.hypot(v, l) - Math.hypot(v, nl)) * 0.8; l = nl; l -= Math.abs(side) > 0.35 ? G0 * side * 0.25 * dt : 0;   // carving: edges turn the motion along the skis, most of the speed stays
       s.vx = ux * v + rx * l; s.vz = uz * v + rz * l; if (jump) { s.vY = Math.max(s.vY, 0) + 2.9; s.air = 0.07; s.Y = W.terrH(p.x, p.z) + 0.07; s.hop = true; }

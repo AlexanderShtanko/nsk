@@ -80,7 +80,7 @@ export function farShadow(THREE, scene, R = 430) { const l = new THREE.Direction
   const p = new THREE.Vector3(1e9, 0, 0), d = new THREE.Vector3(); let n = 0;
   return { light: l, set(on) { if (l.visible !== on) { l.visible = on; p.x = 1e9; } }, update(x, y, z, dir) { if (!l.visible) return false; n++; if (Math.hypot(x - p.x, z - p.z) < 45 && d.distanceTo(dir) < 0.004 && n < 240) return false; n = 0; p.set(x, y, z); d.copy(dir); l.target.position.copy(p); l.position.copy(p).addScaledVector(dir, 800); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.needsUpdate = true; return true; } }; }
 
-export const SKY_FS = NOISE => `varying vec3 vDir; uniform vec3 top, hor, glow, sunDir, sunCol; uniform float stars, uTime, moon, uCl, uSt; ${NOISE}
+export const SKY_FS = NOISE => `varying vec3 vDir; uniform vec3 top, hor, glow, sunDir, sunCol; uniform float stars, uTime, moon, uCl, uSt, uFr; ${NOISE}
     float cd(vec2 p, float t){ float a = fbm(p + t), b = fbm(p * 2.7 - t * 1.7 + a); return a * 0.72 + b * 0.36; }
     void main(){ vec3 d = normalize(vDir); float h = max(d.y, 0.0), sd = max(dot(d, sunDir), 0.0); vec3 c = mix(hor, top, 1.0 - pow(1.0 - h, 2.6)), g0 = glow * (pow(sd, 5.0) * 0.55 + 0.28 * (0.35 + 0.65 * sd) * pow(1.0 - h, 6.0)); c += g0;
       float dayS = step(0.02, sunCol.r); c += sunCol * (0.10 * pow(sd, 24.0) + 0.45 * pow(sd, 350.0) + 9.0 * smoothstep(0.99985, 0.99995, sd));
@@ -90,6 +90,9 @@ export const SKY_FS = NOISE => `varying vec3 vDir; uniform vec3 top, hor, glow, 
         float ci = fbm(vec2(dot(cp, wd) * 0.55, dot(cp, vec2(-wd.y, wd.x)) * 2.1) + t * 0.5 + 9.0); ci = smoothstep(0.42 + uCl * 0.5, 0.95, ci) * 0.5 * smoothstep(0.02, 0.25, d.y); c = mix(c, hor * 1.12 + glow * 0.3 + sunCol * 0.10 * (0.3 + pow(sd, 6.0)), ci);   // thin high clouds
         float lo = 0.60 + uCl * 0.75, k = cd(cp * 0.85, t), a = smoothstep(lo, lo + 0.24, k) * smoothstep(0.015, 0.16, d.y); if (a > 0.004) { vec2 s = normalize(sunDir.xz + 1e-4) * 0.16; float dn = max(k - lo, 0.0) * 1.6 + max(cd(cp * 0.85 + s, t) - lo, 0.0) * 2.6 + max(cd(cp * 0.85 + s * 2.4, t) - lo, 0.0) * 1.7, li = exp(-dn * 2.1);   // light reaching the cloud through its neighbours
           vec3 sh = mix(hor, top, 0.35) * 0.72 + glow * 0.10, lt = hor * 0.95 + sunCol * (0.20 + 0.65 * pow(sd, 8.0) * exp(-dn * 3.0)) + glow * (0.25 + 0.6 * sd); c = mix(c, mix(sh, lt, li), a * 0.94); } }
+      if (uFr > 0.0 && sunCol.r > 0.02) {   // hard frost: crystals in the air draw a pillar over the sun, a ring round it and two mock suns
+        float da = acos(clamp(dot(normalize(d.xz + 1e-5), normalize(sunDir.xz)), -1.0, 1.0)), dy = d.y - sunDir.y, an = acos(clamp(dot(d, sunDir), -1.0, 1.0));
+        c += sunCol * uFr * (0.85 * exp(-da * da * 1500.0) * exp(-abs(dy) * (dy > 0.0 ? 4.6 : 7.0)) + 0.20 * exp(-pow((an - 0.384) / 0.016, 2.0)) + 0.9 * exp(-pow((da - 0.40) / 0.022, 2.0)) * exp(-pow(dy / 0.045, 2.0))); }
       gl_FragColor = vec4(c, 1.0); vec3 fl = hor;
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fl, uSt);
       #include <tonemapping_fragment>

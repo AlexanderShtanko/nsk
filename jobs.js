@@ -180,6 +180,7 @@ body.shift #say{top:auto;bottom:130px}@media (max-width:520px){body.shift #say{t
   addEventListener('keydown', e => { if (e.repeat || e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'KeyI') show(!open); else if (e.code === 'Escape' && open) show(false); });
   return { S, NAV, get job() { return J; }, get open() { return open; }, get nav() { return nav; }, get foot() { return foot; }, folk, lines, begin, stop, finish, show, navText, drawRoute, get driving() { return J && J.k === 'bus' ? J.V : null; }, state: () => J ? KIND[J.k].state() : null, use: () => J ? KIND[J.k].use() : false,
     tele() { if (J && J.k !== 'bus') { const w = J.k === 'taxi' ? 'Пассажир в телепорт не поедет — заказ отменён' : 'Телепорт заказам вредит — смена окончена'; stop(w); } else if (J && J.V) stop('Смена окончена'); },
+    earn(sum) { S.money += sum; save(); draw(); },
     spend(sum) { if (S.money < sum) return false; S.money -= sum; save(); draw(); return true; },
     update(dt) { time += dt; tick++; folkUpdate(dt); if (J) KIND[J.k].update(dt); navUpdate(dt); if (tick % 10 === 0) draw(); } };
 }
