@@ -1,3 +1,4 @@
+import { SHOWS, HOSTS, SAY } from './shows.js';
 // Car radio. All music is composed by the game while you drive: every station has its own tempo, chords and instruments, and every tune is made from a new seed.
 // Between the tunes an announcer tells the real Novosibirsk time, the weather in the game and the street you are on.
 const mul = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -8,6 +9,7 @@ export const STATIONS = [
   { id: 'rock', n: 'Сибирь-рок', fm: '101.4', st: 'рок', bpm: [118, 138], sc: MIN, bars: 40, prog: [[0, 5, 2, 6], [0, 6, 5, 6], [0, 3, 6, 2], [0, 0, 5, 6]], names: ['Левый берег', 'Гараж на Кропоткина', 'Метель на Богдашке', 'Чёрный лёд', 'Транссиб', 'Валенки и гитара'] },
   { id: 'lofi', n: 'Пробка FM', fm: '104.6', st: 'лоу-фай', bpm: [70, 80], sc: MAJ, bars: 32, prog: [[1, 4, 0, 5], [3, 2, 1, 4], [0, 5, 1, 4], [3, 4, 2, 5]], names: ['Чай в термосе', 'Дворники', 'Красный Проспект, 18:30', 'Окна напротив', 'Пельмени на балконе', 'Тёплый троллейбус'] },
   { id: 'retro', n: 'Старый Новосибирск', fm: '107.1', st: 'вальсы и баян', bpm: [92, 108], sc: MIN, beats: 3, bars: 48, prog: [[0, 0, 3, 3, 4, 4, 0, 0], [0, 3, 6, 2, 5, 3, 4, 0], [0, 5, 3, 4, 0, 5, 4, 0]], names: ['Вальс у оперного', 'Каток на «Спартаке»', 'Перрон', 'Заельцовский бор', 'Письмо на Затулинку', 'Первый трамвай'] },
+  { id: 'talk', band: 'lofi', n: 'Радио Сугроб', fm: '99.3', st: 'разговоры и передачи', bpm: [74, 84], sc: MAJ, bars: 10, prog: [[0, 5, 1, 4], [3, 4, 2, 5]], names: ['Заставка'] },
 ];
 
 // a composer and a small band for one audio context; test code runs it on an offline context
@@ -37,7 +39,7 @@ export function createBand(AC, dest, white, id) {
     reed(t, m, d, v) { const fl = lp(1900, 0.9), g = gain(0), tr = gain(v * 0.12); for (const [ty, k, s] of [['sawtooth', 1, -6], ['square', 1, 6], ['sawtooth', 2, 3]]) { const x = gain(k === 2 ? 0.25 : 0.5); osc(ty, hz(m) * k, t, t + d + 0.12, x, s); x.connect(fl); } fl.connect(g); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.045); g.gain.setTargetAtTime(v * 0.8, t + 0.06, 0.2); g.gain.setTargetAtTime(0.0001, t + d, 0.03); osc('sine', 5.6, t + 0.15, t + d, tr); tr.connect(g.gain); g.connect(out); g.connect(send); },
   };
   // ---- a tune: key, chords, a two-bar motif that is repeated, answered and varied
-  function song(S, seed) { const r = mul(seed), pick = a => a[r() * a.length | 0], T = { S, r, seed, bpm: S.bpm[0] + r() * (S.bpm[1] - S.bpm[0]), key: 45 + (r() * 8 | 0), prog: pick(S.prog), prog2: pick(S.prog), bar: 0, t: 0, n: S.names[seed % S.names.length], beats: S.beats || 4 }; T.beat = 60 / T.bpm;
+  function song(S, seed) { if (S.band) S = { ...S, id: S.band }; const r = mul(seed), pick = a => a[r() * a.length | 0], T = { S, r, seed, bpm: S.bpm[0] + r() * (S.bpm[1] - S.bpm[0]), key: 45 + (r() * 8 | 0), prog: pick(S.prog), prog2: pick(S.prog), bar: 0, t: 0, n: S.names[seed % S.names.length], beats: S.beats || 4 }; T.beat = 60 / T.bpm;
     const step = S.id === 'retro' ? 6 : 8, motif = () => { const m = []; let p = [0, 2, 4][r() * 3 | 0], q = 0; while (q < step * 2) { const l = pick(S.id === 'lofi' ? [1, 2, 3, 4] : S.id === 'retro' ? [1, 2, 2, 4] : [1, 1, 2, 2, 3]); if (r() > (S.id === 'lofi' ? 0.42 : S.id === 'night' ? 0.35 : 0.16)) m.push([q, Math.min(l, step * 2 - q), p]); q += l; p += pick([-2, -1, -1, 1, 1, 2]); p = Math.max(-2, Math.min(8, p)); } return m; };
     T.A = motif(); T.B = motif(); T.step = step; return T; }
   const deg = (T, d, o = 0) => { const s = T.S.sc, k = ((d % 7) + 7) % 7; return T.key + 12 * (Math.floor(d / 7) + o) + s[k]; };
@@ -56,25 +58,34 @@ export function createBand(AC, dest, white, id) {
   return { song, bar, I };
 }
 
-export function createRadio({ getAC, getAud, isMuted, info, say, toast }) {
+export function createRadio({ getAC, getAud, isMuted, info, say, text, toast }) {
   let cur = 0, vol = 0.55, B = null, bus = null, duck = null, fl = null, T = null, on = false, talk = 0, seed = Date.now() / 1000 | 0, wasT = 0, played = 0, muf = 0;
   try { const v = localStorage.getItem('zael-radio'); if (v !== null && +v >= -1 && +v < STATIONS.length) cur = +v; const w = localStorage.getItem('zael-radiovol'); if (w !== null && +w >= 0 && +w <= 1) vol = +w; } catch (e) {}
   const two = v => String(v).padStart(2, '0'), pl = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c;
   function boot() { const AC = getAC(), A = getAud(); if (bus || !AC || !A) return !!bus; bus = AC.createGain(); bus.gain.value = 0; duck = AC.createGain(); fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 9000; duck.connect(fl); fl.connect(bus); bus.connect(A.masterNode); return true; }
   // every station change gets a fresh band on a bus of its own, so the notes already planned for the old one can be cut
-  function tune() { const AC = getAC(); if (T && T.out) { const o = T.out; o.gain.setTargetAtTime(0, AC.currentTime, 0.04); setTimeout(() => o.disconnect(), 400); } T = null; if (cur < 0 && !muf) return; const out = AC.createGain(); out.connect(duck); B = createBand(AC, out, getAud().white, STATIONS[muf ? 2 : cur].id); next(out); }
+  function tune() { const AC = getAC(); if (T && T.out) { const o = T.out; o.gain.setTargetAtTime(0, AC.currentTime, 0.04); setTimeout(() => o.disconnect(), 400); } T = null; if (cur < 0 && !muf) return; const out = AC.createGain(); out.connect(duck); B = createBand(AC, out, getAud().white, (S => S.band || S.id)(STATIONS[muf ? 2 : cur])); next(out); hush(); if (!muf && STATIONS[cur].id === 'talk') { gap = AC.currentTime + 2.5; } }
   function next(out) { const AC = getAC(), S = STATIONS[muf ? 2 : cur]; T = B.song(S, ++seed); T.out = out; T.t = AC.currentTime + 0.25; T.end = 0; }
-  function line() { const i = info(), S = STATIONS[cur], k = played % 3, tm = `В Новосибирске ${i.h} ${pl(i.h, 'час', 'часа', 'часов')} ${i.m} ${pl(i.m, 'минута', 'минуты', 'минут')}. `, w = ['На улице ясно и морозно. ', 'Идёт снег, дороги скользкие. ', 'Метель, видимость плохая. '][i.weather];
-    const ex = i.hour >= 7 && i.hour < 10 ? 'Доброе утро всем, кто едет на работу. ' : i.hour >= 17 && i.hour < 20 ? 'Самое время для пробок, наберитесь терпения. ' : i.hour >= 23 || i.hour < 5 ? 'Город спит, а мы с вами едем дальше. ' : 'Держите дистанцию и берегите себя. ';
-    return `Вы слушаете «${S.n}». ` + tm + (k === 1 && i.street ? `Привет всем, кто сейчас едет здесь: ${i.street}. ` : w) + (k === 2 ? ex : '') + (i.ny && k !== 2 ? i.ny + '. С наступающим! ' : '') + `Дальше — «${T.n}».`; }
-  const label = () => cur < 0 ? { n: 'Радио выключено', fm: '', tr: '' } : { n: STATIONS[cur].n, fm: STATIONS[cur].fm, tr: T ? T.n : '' };
+  // ---- speech: recorded clips through the same loudspeaker as the music; a line without a clip is read by the browser
+  let rec = null, idx = null, recAt = 0, P = null, gap = 0, songs = 0; const nShow = {}, key = t => t.replace(/[«»„“"]/g, '').trim().toLowerCase();
+  function load() { if (recAt) return; recAt = 1; Promise.all([fetch('./voice/radio.json').then(r => { if (!r.ok) throw new Error('radio.json'); return r.json(); }), fetch('./voice/r.mp3').then(r => { if (!r.ok) throw new Error('r.mp3'); return r.arrayBuffer(); })]).then(([j, b]) => { idx = j; rec = b; }).catch(e => { console.warn('radio', e.message); setTimeout(() => { recAt = 0; }, 20000); }); }
+  function hush() { if (P && P.src) try { P.src.stop(); } catch (e) {} if (P) text('', 0); P = null; talk = 0; }
+  // the queue: every line starts when the one before it is over
+  function speak(L, show = null) { hush(); P = { L, i: 0, t: 0, src: null, show }; }
+  function talkOn(t) { if (!P || t < P.t) return; if (P.i >= P.L.length) { const sh = P.show; P = null; talk = 0; text('', 0); if (sh) { gap = t + 14; if (STATIONS[cur].id !== 'talk') announce(1); } return; } const [w, txt] = P.L[P.i++], my = P, e = idx && idx[w + key(txt)], label = (P.show ? HOSTS[w] + ': ' : '') + txt;
+    if (!e || !rec) { my.t = t + Math.max(1.5, say(label, txt) || txt.length * 0.075); return; } my.t = t + e[2] + 0.5; text(label, e[2] + 0.6);
+    getAC().decodeAudioData(rec.slice(e[0], e[0] + e[1])).then(b => { if (P !== my) return; const AC = getAC(), s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = 1.5; s.connect(g); g.connect(fl); const n = AC.currentTime; s.start(n); my.src = s; my.t = n + b.duration + (my.show ? 0.22 : 0.1); }).catch(() => {}); }
+  function announce(back) { const i = info(), S = STATIONS[cur], h = i.hour, B = t => ['B', t], L = back ? [B(SAY.back)] : [B(SAY.on(S.n)), B(SAY.hour(Math.floor((h * 60 + i.m + 2.5) / 60) % 24)), B(SAY.min(Math.round(i.m / 5) * 5 % 60)), B(played % 2 ? SAY.wx[i.weather] : SAY.ex[h >= 7 && h < 10 ? 0 : h >= 17 && h < 20 ? 1 : h >= 23 || h < 5 ? 2 : 3])]; if (!back && i.ny && played % 3 === 0) L.push(B(SAY.ny)); if (S.id !== 'talk' && T) L.push(B(SAY.next(T.n))); return S.id === 'talk' ? L : (speak(L), L); }
+  function show(intro) { const id = STATIONS[cur].id, A = SHOWS.filter(s => s.st.includes(id)); if (!A.length) return; nShow[id] = nShow[id] === undefined ? Math.random() * A.length | 0 : (nShow[id] + 1) % A.length; const s = A[nShow[id]]; speak([...intro, ['B', SAY.show], ...s.L], s); toast(`📻 ${STATIONS[cur].n}: «${s.n}»`); }
+  const label = () => cur < 0 ? { n: 'Радио выключено', fm: '', tr: '' } : { n: STATIONS[cur].n, fm: STATIONS[cur].fm, tr: P && P.show ? P.show.n : T ? T.n : '' };
   return { label, get cur() { return cur; }, get vol() { return vol; }, setVol(v) { vol = v; try { localStorage.setItem('zael-radiovol', v); } catch (e) {} },
-    set(i) { cur = i; played = 0; try { localStorage.setItem('zael-radio', cur); } catch (e) {} if (on && boot()) tune(); const L = label(); toast(cur < 0 ? 'Радио выключено' : `♪ ${L.n} ${L.fm} — ${STATIONS[cur].st}`); }, next() { this.set(cur + 1 >= STATIONS.length ? -1 : cur + 1); },
+    set(i) { cur = i; played = 0; try { localStorage.setItem('zael-radio', cur); } catch (e) {} if (on && boot()) tune(); const L = label(); toast(cur < 0 ? 'Радио выключено' : `♪ ${L.n} ${L.fm} — ${STATIONS[cur].st}`); }, get talking() { return P && P.show ? P.show.n : ''; }, get ready() { return !!rec; }, play(n) { nShow[STATIONS[cur].id] = n - 1; show([]); }, next() { this.set(cur + 1 >= STATIONS.length ? -1 : cur + 1); },
     // where: 0 nowhere, 1 in the car, 2 quiet music under the ceiling of a shop
     update(where) { const AC = getAC(); if (!AC || AC.state !== 'running') return; const m = where === 2 ? 1 : 0, want = where === 2 || where === 1 && cur >= 0; if (!want && !on) return; if (!boot()) return; const t = AC.currentTime;
-      if (want && (!on || m !== muf)) { on = true; muf = m; fl.frequency.value = m ? 1500 : 9000; tune(); } if (!want) { on = false; muf = 0; bus.gain.setTargetAtTime(0, t, 0.15); tune(); T = null; return; }
+      if (want && !m) load(); if (want && (!on || m !== muf)) { on = true; muf = m; fl.frequency.value = m ? 1500 : 9000; tune(); } if (!want) { on = false; muf = 0; hush(); bus.gain.setTargetAtTime(0, t, 0.15); tune(); T = null; return; }
       bus.gain.setTargetAtTime(isMuted() ? 0 : m ? 0.12 : vol, t, 0.2); if (wasT && t - wasT > 3 && T) T.t = Math.max(T.t, t + 0.2); wasT = t; if (!T) { tune(); if (!T) return; }
-      duck.gain.setTargetAtTime(t < talk ? 0.22 : 1, t, 0.25);
-      if (T.end) { if (t > T.end) { played++; next(T.out); T.t = t + 0.4; if (!m && played % 2 === 1) { const s = line(), d = say(s); talk = t + d; } } return; }
+      const tk = !m && STATIONS[cur].id === 'talk'; if (!m) talkOn(t); if (tk && !P && t > gap && (rec || t > gap + 6)) show(songs++ % 3 === 1 ? announce(0) : []);
+      duck.gain.setTargetAtTime(P ? P.show ? 0.1 : 0.25 : 1, t, 0.25); if (P && P.show && !tk && T) { if (!T.end) T.t = Math.max(T.t, t + 0.4); return; }   // music stations fall silent for a programme, the talk station keeps a quiet tune under it
+      if (T.end) { if (t > T.end) { played++; next(T.out); T.t = t + 0.4; if (!m && !tk) { if (played % 3 === 2) show([]); else announce(0); } } return; }
       while (T && !T.end && T.t < t + 0.7) { if (T.t < t) T.t = t + 0.05; if (!B.bar(T)) T.end = T.t + 0.8; } } };
 }
