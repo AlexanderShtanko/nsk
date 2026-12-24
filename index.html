@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Заельцовский район — зимняя прогулка</title>
-<meta name="claude:search" content="Трёхмерная игра-прогулка на three.js по зимнему Заельцовскому району Новосибирска, построенному по реальным картографическим данным, с подъездами, школами и вывесками настоящих магазинов и фирм. Можно ходить пешком по улицам и дворам, садиться в машину и ездить; вокруг ходят прохожие, едут машины и автобусы, идёт снег. Открытый мир, симулятор прогулки и вождения по городу, low-poly.">
+<title>Новосибирск</title>
+<meta name="claude:search" content="Новосибирск: трёхмерная игра-прогулка на three.js по зимнему городу, построенному по реальным картографическим данным, с настоящими улицами, домами, вывесками, метро и транспортом. Начинается на площади Ленина у Оперного театра. Можно ходить пешком, водить машину из салона, кататься на лыжах, ездить на автобусах, троллейбусах, трамваях и метро. Открытый мир, симулятор прогулки и вождения по городу.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#1a2238;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -22,16 +22,25 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #keys{position:fixed;left:14px;bottom:12px;font-size:12px;line-height:1.55;opacity:.78;pointer-events:none;text-shadow:0 1px 2px #000}
 #keys b{font-weight:600;background:#ffffff26;border-radius:4px;padding:0 5px}
 #map{position:fixed;right:12px;top:12px;width:170px;height:170px;border-radius:12px;border:1px solid #ffffff40;background:#dfe5ee;box-shadow:0 2px 12px #0006}
-#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#1b2542e6,#0c1224f2);z-index:10}
-#card{max-width:520px;margin:20px;text-align:center}
-#card h1{font-size:30px;margin:0 0 6px;font-weight:700}
-#card p{margin:8px 0;font-size:15px;line-height:1.5;opacity:.9}
-#card .k{text-align:left;display:inline-block;font-size:14px;line-height:1.8;margin:10px 0 4px}
-#card .k b{background:#ffffff22;border-radius:5px;padding:1px 7px;font-weight:600}
-#go{margin-top:14px;font:inherit;font-size:17px;font-weight:650;padding:11px 30px;border-radius:11px;border:0;background:#f2b84b;color:#1a1a1a;cursor:pointer}
-#cont{display:block;margin:10px auto 0;font:inherit;font-size:15px;min-height:44px;padding:8px 20px;border-radius:11px;border:1px solid #ffffff50;background:#ffffff14;color:#fff;cursor:pointer}
-#card{max-height:96vh;overflow:auto}
-#go:disabled{background:#667;color:#ccd;cursor:default}
+#overlay{position:fixed;inset:0;z-index:10;overflow:hidden;background:#101d3a;transition:background 1.6s}#overlay.ready{background:none}
+#pic{position:absolute;inset:0;width:100%;height:100%;transition:opacity 1.6s}.ready #pic{opacity:0}@media (min-width:700px){#pic{left:20%;-webkit-mask-image:linear-gradient(90deg,#0000,#000 34%);mask-image:linear-gradient(90deg,#0000,#000 34%)}}#overlay:not(.ready) #from{display:none}
+#shade{position:absolute;inset:0;background:linear-gradient(90deg,#0a1530e8,#0a153099 38%,#0a153000 68%),linear-gradient(0deg,#0a1530b0,#0a153000 45%)}
+#card{position:absolute;left:0;bottom:0;width:min(760px,100%);max-height:100%;overflow:auto;box-sizing:border-box;padding:24px 24px max(30px,env(safe-area-inset-bottom)) max(5vw,24px,env(safe-area-inset-left))}
+#card h1{font:800 clamp(44px,8.5vw,92px)/.98 "Segoe UI",Roboto,system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 12px}
+#card>p{margin:0 0 20px;font-size:17px;line-height:1.45;max-width:32em}
+#from{border:0;padding:0;margin:0 0 20px}#from legend{padding:0;font-size:14px;margin-bottom:8px;opacity:.85}#from div{display:flex;flex-wrap:wrap;gap:8px}
+#from button{font:inherit;font-size:15px;min-height:44px;padding:8px 15px;border-radius:12px;border:1px solid #ffffff55;background:#0a153066;color:#fff;cursor:pointer}#from button[aria-pressed=true]{background:#fff;color:#0f1c3a;border-color:#fff;font-weight:650}
+#act{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+#go{position:relative;overflow:hidden;font:inherit;font-size:19px;font-weight:700;min-height:56px;min-width:220px;padding:10px 34px;border-radius:14px;border:0;background:#d8232f;color:#fff;cursor:pointer}#go span{position:relative}#go i{position:absolute;left:0;top:0;bottom:0;width:0;background:#d8232f;transition:width .25s}
+#go:disabled{background:#ffffff26;cursor:default;font-weight:600;font-size:16px}
+#cont{font:inherit;font-size:15px;min-height:56px;padding:8px 20px;border-radius:14px;border:1px solid #ffffff66;background:#0a153066;color:#fff;cursor:pointer}
+#card button:focus-visible,#card summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#more{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:14px}#more details{font-size:14px;line-height:1.6}#more details[open]{flex:1 1 100%}#more summary{cursor:pointer;min-height:44px;line-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ffffff70}
+#more .k b{background:#ffffff26;border-radius:5px;padding:1px 7px;font-weight:600}#more p{margin:0 0 10px}
+.intro #hud,.intro #map,.intro #hint,.intro #keys,.intro #touch,.intro #board,.intro #goal{visibility:hidden!important}.intro #touch *{visibility:hidden!important}
+.fl{animation:fl 11s linear infinite}@keyframes fl{to{transform:translateY(900px)}}@media (prefers-reduced-motion:reduce){.fl{animation:none}#pic{transition:none}}
+@media (max-height:520px){#card h1{font-size:46px;margin-bottom:6px}#card>p{font-size:15px;margin-bottom:12px}#from{margin-bottom:12px}#more{margin-top:4px}#card{padding-top:14px;padding-bottom:12px}#go,#cont{min-height:48px}}
+@media (max-width:600px){#shade{background:linear-gradient(0deg,#0a1530f5,#0a1530c8 48%,#0a153000 88%)}#go{flex:1 1 100%}#cont{flex:1 1 100%}}
 #touch{display:none}
 .tb{position:fixed;width:64px;height:64px;border-radius:50%;background:#0b102088;border:1px solid #ffffff55;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;z-index:5}
 #touch{--l:max(18px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--b:max(16px,env(safe-area-inset-bottom))}
@@ -84,7 +93,7 @@ body.touch.m-car #hint{bottom:326px}@media (max-width:520px){#bS{top:104px}}body
 <div id="board"></div>
 <div id="goal"><span id="goalA">➤</span> <span id="goalT"></span></div>
 <div id="say"></div>
-<div id="keys"><b>WASD</b> движение · <b>мышь</b> обзор · <b>Shift</b> бег · <b>E</b> сесть/выйти · <b>Пробел</b> ручник · <b>K</b> лыжи · <b>G</b> на горку · <b>T</b> подогнать машину · <b>N</b> время суток · <b>C</b> камера · <b>P</b> качество графики · <b>M</b> звук · <b>H</b> сигнал · <b>X</b> назад · <b>O</b> настройки · <b>G</b> карта, поиск и телепорт · <b>B</b> погода · <b>U</b> скрыть надписи</div>
+<div id="keys"><b>WASD</b> движение · <b>мышь</b> обзор · <b>Shift</b> бег · <b>E</b> сесть/выйти · <b>Пробел</b> ручник · <b>K</b> лыжи · <b>L</b> на горку · <b>T</b> подогнать машину · <b>N</b> время суток · <b>C</b> камера · <b>P</b> качество графики · <b>M</b> звук · <b>H</b> сигнал · <b>X</b> назад · <b>O</b> настройки · <b>G</b> карта, поиск и телепорт · <b>B</b> погода · <b>U</b> скрыть надписи</div>
 <div id="touch"><div id="jz"></div><div id="joy"><i></i></div><div class="tb" id="bE"></div><div class="tb" id="bR"><svg viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="2"/><path d="M7 21l3.5-5.5L8.5 12l3-4.5 3.5 1 1.5 3 3 .5M10.500 15.500l3.500 1.500V22M4 11l3-3.500h4.500"/></svg></div><div class="tb" id="bM"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></div><div class="tb" id="bJ">Прыжок</div>
 <div id="mn"><button data-a="car">Машину ко мне</button><button data-a="ski" id="bK">Лыжи</button><button data-a="hill" id="bG">На горку</button><button data-a="time">Время суток</button><button data-a="wx">Погода</button><button data-a="map">Карта</button></div>
 <div id="wz"></div><div id="whl"><svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="60" fill="#0b102055" stroke="#ffffffb8" stroke-width="13"/><path d="M12 66h116M70 78v48" stroke="#ffffffa0" stroke-width="13" stroke-linecap="round"/><circle cx="70" cy="70" r="19" fill="#e9edf3"/><path d="M70 4v14" stroke="#f2b84b" stroke-width="8" stroke-linecap="round"/></svg></div>
@@ -105,13 +114,22 @@ body.touch.m-car #hint{bottom:326px}@media (max-width:520px){#bS{top:104px}}body
 <div class="r"><div class="l">Надписи и кнопки на экране</div><div class="seg" data-k="u"><button>Показывать</button><button>Скрыть</button></div></div>
 <details class="r"><summary class="l">Управление с клавиатуры</summary><div class="n" id="setK"></div></details>
 <button id="setX">Готово</button></div></div>
-<div id="overlay"><div id="card">
-<h1>Заельцовский район</h1>
-<p>Зимний Новосибирск вокруг улицы Дуси Ковальчук, 89 — в радиусе 5 км. Улицы, дома, дворы, школы и вывески настоящих магазинов и фирм взяты из открытых карт (OpenStreetMap / Overture Maps). Рельеф — настоящий, по спутниковой модели Copernicus DEM (© DLR e.V., Airbus DS; предоставлено COPERNICUS, ЕС и ESA). По склонам можно кататься на лыжах. Автобусы, троллейбусы, трамваи, электрички и метро ходят по своим настоящим маршрутам.</p>
-<p class="cr">Модели: люди — Microsoft Rocketbox (MIT), зимняя одежда сделана для игры; машины — osrf/car_demo, Autoware sample_vehicle, Webots Sprinter (Apache 2.0), хэтчбек osrf/gazebo_models — Nathan Koenig (CC BY 3.0), седан — Webots / Cyberbotics (CC BY 4.0); модели изменены. Записи птиц, собак, поезда и самолёта — ESC-50 / Freesound (CC0).</p>
-<div class="k"><b>W A S D</b> — идти / газ и руль &nbsp; <b>мышь</b> — смотреть<br><b>Shift</b> — бежать &nbsp; <b>E</b> — сесть в машину / выйти<br><b>Пробел</b> — ручник &nbsp; <b>T</b> — подогнать машину к себе<br><b>K</b> — встать на лыжи / снять: <b>W</b> толкаться, <b>S</b> плуг, <b>Пробел</b> прыжок &nbsp; <b>L</b> — на вершину лыжного спуска<br><b>N</b> — время суток (по умолчанию как сейчас в Новосибирске) &nbsp; <b>C</b> — вид из кабины / снаружи, на лыжах — из глаз &nbsp; <b>P</b> — качество графики &nbsp; <b>M</b> — звук вкл/выкл &nbsp; <b>H</b> — сигнал в машине<br><b>G</b> — карта, поиск и телепорт &nbsp; <b>B</b> — погода &nbsp; <b>U</b> — скрыть надписи &nbsp; <b>O</b> — настройки<br>Автобусы, троллейбусы, трамваи и электрички: на остановке нажмите <b>E</b> у стоящего транспорта<br>Метро: подойдите к красному знаку «М» и нажмите <b>E</b>; в поезд — <b>E</b> у края платформы<br>Ледяная горка на детской площадке: <b>E</b> у лестницы</div>
-<br><button id="go" disabled>Загрузка карты…</button><button id="cont" style="display:none"></button>
+<div id="overlay"><svg id="pic" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#14244c"/><stop offset=".62" stop-color="#4b5f96"/><stop offset=".86" stop-color="#e8a58c"/></linearGradient><linearGradient id="dm" x1="0" x2="1"><stop stop-color="#8b9cb8"/><stop offset=".45" stop-color="#dfe6ee"/><stop offset="1" stop-color="#53658d"/></linearGradient></defs>
+<path fill="url(#sk)" d="M0 0h1600v900H0z"/><path fill="#5a6a9c" d="M0 760V640h90v-50h110v70h80v-90h70v190zM1250 760V600h80v-60h100v90h70v-40h100v170z"/>
+<path fill="url(#dm)" d="M572 600C574 470 670 392 800 392s226 78 228 208z"/><g fill="none" stroke="#6f81a5" stroke-width="3" opacity=".6"><path d="M800 392C682 410 585 480 572 600" /><path d="M800 392C712 410 640 480 630 600" /><path d="M800 392C745 410 700 480 694 600" /><path d="M800 392C781 410 765 480 763 600" /><path d="M800 392C819 410 835 480 837 600" /><path d="M800 392C855 410 900 480 906 600" /><path d="M800 392C888 410 960 480 970 600" /><path d="M800 392C918 410 1015 480 1028 600" /></g><path fill="#fff" d="M640 452c40-40 96-60 160-60 40 0 78 8 110 22-60-6-90 8-140 14-52 6-90 6-130 24z" opacity=".85"/><path d="M790 372h20v24h-20z" fill="#dfe6ee"/>
+<path fill="#d9c3a5" d="M430 640h740v120H430z"/><path fill="#a8917f" d="M1010 640h160v120h-160z"/><path fill="#ead6b8" d="M556 596h488v44H556z"/><path fill="#fff" d="M548 588h504v12H548zM424 632h190v10H424zM986 632h190v10H986z"/><path fill="#6b4c3f" d="M612 640h376v112H612z"/><path fill="#ffc873" d="M618 660h364v80H618z"/><path d="M622 640h15v112h-15z" fill="#f2dfc0"/><path d="M632 640h5v112h-5z" fill="#b99f8d"/><path d="M655 640h15v112h-15z" fill="#f2dfc0"/><path d="M665 640h5v112h-5z" fill="#b99f8d"/><path d="M688 640h15v112h-15z" fill="#f2dfc0"/><path d="M698 640h5v112h-5z" fill="#b99f8d"/><path d="M721 640h15v112h-15z" fill="#f2dfc0"/><path d="M731 640h5v112h-5z" fill="#b99f8d"/><path d="M754 640h15v112h-15z" fill="#f2dfc0"/><path d="M764 640h5v112h-5z" fill="#b99f8d"/><path d="M787 640h15v112h-15z" fill="#f2dfc0"/><path d="M797 640h5v112h-5z" fill="#b99f8d"/><path d="M820 640h15v112h-15z" fill="#f2dfc0"/><path d="M830 640h5v112h-5z" fill="#b99f8d"/><path d="M853 640h15v112h-15z" fill="#f2dfc0"/><path d="M863 640h5v112h-5z" fill="#b99f8d"/><path d="M886 640h15v112h-15z" fill="#f2dfc0"/><path d="M896 640h5v112h-5z" fill="#b99f8d"/><path d="M919 640h15v112h-15z" fill="#f2dfc0"/><path d="M929 640h5v112h-5z" fill="#b99f8d"/><path d="M952 640h15v112h-15z" fill="#f2dfc0"/><path d="M962 640h5v112h-5z" fill="#b99f8d"/><g fill="#ffc873"><path d="M452 664h13v22h-13z"/><path d="M484 664h13v22h-13z"/><path d="M516 664h13v22h-13z"/><path d="M548 664h13v22h-13z"/><path d="M1036 664h13v22h-13z"/><path d="M1068 664h13v22h-13z"/><path d="M1100 664h13v22h-13z"/><path d="M1132 664h13v22h-13z"/><path d="M452 712h13v22h-13z"/><path d="M484 712h13v22h-13z"/><path d="M516 712h13v22h-13z"/><path d="M548 712h13v22h-13z"/><path d="M1036 712h13v22h-13z"/><path d="M1068 712h13v22h-13z"/><path d="M1100 712h13v22h-13z"/><path d="M1132 712h13v22h-13z"/></g>
+<path fill="#e9eef7" d="M0 752h1600v148H0z"/><path fill="#c3cfe6" d="M0 806c300-34 520 24 820 2s520-22 780 4v88H0z"/><path fill="#ffd9a0" opacity=".5" d="M600 760h400l70 52H530z"/>
+<g fill="#22345c"><path d="M196 760l44-230 44 230zM310 768l34-176 34 176zM1290 764l40-214 40 214zM1404 772l32-160 32 160z"/></g><g fill="#fff" opacity=".85"><path d="M240 530l16 84-34-18zM344 592l13 66-27-14zM1330 550l15 78-32-16zM1436 612l12 60-25-13z"/></g><g class="fl" fill="#fff" opacity=".85"><circle cx="483" cy="-279" r="1.6"/><circle cx="1477" cy="-89" r="3.4"/><circle cx="317" cy="-716" r="1.6"/><circle cx="40" cy="-78" r="2.6"/><circle cx="1567" cy="-780" r="2"/><circle cx="1065" cy="199" r="2.6"/><circle cx="566" cy="696" r="2"/><circle cx="217" cy="-364" r="2"/><circle cx="52" cy="797" r="2.6"/><circle cx="556" cy="-504" r="2"/><circle cx="634" cy="-307" r="2.6"/><circle cx="177" cy="830" r="2.6"/><circle cx="1375" cy="-106" r="2"/><circle cx="364" cy="-394" r="3.4"/><circle cx="573" cy="-718" r="2.6"/><circle cx="14" cy="-303" r="2.6"/><circle cx="1567" cy="141" r="2"/><circle cx="847" cy="-33" r="2.6"/><circle cx="882" cy="24" r="2"/><circle cx="477" cy="-276" r="2.6"/><circle cx="88" cy="-734" r="1.6"/><circle cx="947" cy="382" r="2.6"/><circle cx="1062" cy="194" r="3.4"/><circle cx="1435" cy="-198" r="2"/><circle cx="1379" cy="-500" r="1.6"/><circle cx="845" cy="-485" r="3.4"/><circle cx="565" cy="-524" r="2.6"/><circle cx="892" cy="629" r="2.6"/><circle cx="1299" cy="243" r="2"/><circle cx="662" cy="-694" r="1.6"/><circle cx="1450" cy="-432" r="2.6"/><circle cx="1567" cy="292" r="2"/><circle cx="250" cy="-222" r="2"/><circle cx="595" cy="40" r="1.6"/><circle cx="87" cy="-169" r="1.6"/><circle cx="585" cy="605" r="2.6"/><circle cx="37" cy="-239" r="2.6"/><circle cx="658" cy="-587" r="3.4"/><circle cx="1270" cy="492" r="1.6"/><circle cx="600" cy="365" r="2"/><circle cx="909" cy="-302" r="2"/><circle cx="512" cy="-119" r="2"/><circle cx="678" cy="273" r="1.6"/><circle cx="744" cy="-809" r="3.4"/><circle cx="347" cy="-153" r="2.6"/><circle cx="594" cy="270" r="1.6"/><circle cx="899" cy="-476" r="3.4"/><circle cx="425" cy="-668" r="1.6"/><circle cx="127" cy="-787" r="2"/><circle cx="1219" cy="486" r="2"/><circle cx="1242" cy="-817" r="3.4"/><circle cx="1193" cy="-390" r="2.6"/><circle cx="72" cy="-650" r="2.6"/><circle cx="1584" cy="-62" r="2"/><circle cx="978" cy="-487" r="2"/><circle cx="898" cy="-60" r="3.4"/><circle cx="75" cy="-452" r="3.4"/><circle cx="908" cy="-391" r="3.4"/><circle cx="441" cy="121" r="2"/><circle cx="64" cy="-825" r="2.6"/><circle cx="518" cy="-404" r="2"/><circle cx="1581" cy="-426" r="3.4"/><circle cx="535" cy="-610" r="2.6"/><circle cx="105" cy="-256" r="1.6"/><circle cx="1166" cy="-75" r="1.6"/><circle cx="1012" cy="-107" r="1.6"/><circle cx="880" cy="-469" r="2"/><circle cx="689" cy="-294" r="3.4"/><circle cx="1315" cy="-255" r="3.4"/><circle cx="1081" cy="-460" r="2.6"/><circle cx="693" cy="-97" r="3.4"/><circle cx="152" cy="858" r="2.6"/><circle cx="1285" cy="468" r="2"/><circle cx="91" cy="-92" r="2"/><circle cx="1570" cy="-349" r="1.6"/><circle cx="342" cy="508" r="3.4"/><circle cx="1165" cy="67" r="3.4"/><circle cx="799" cy="-453" r="1.6"/><circle cx="432" cy="-579" r="1.6"/><circle cx="1249" cy="894" r="2.6"/><circle cx="237" cy="-90" r="3.4"/><circle cx="455" cy="227" r="1.6"/><circle cx="413" cy="-569" r="2.6"/><circle cx="1151" cy="684" r="3.4"/><circle cx="1078" cy="0" r="1.6"/><circle cx="161" cy="-830" r="1.6"/><circle cx="1001" cy="248" r="2.6"/><circle cx="1245" cy="685" r="2"/><circle cx="84" cy="-158" r="1.6"/><circle cx="1572" cy="900" r="1.6"/><circle cx="608" cy="815" r="2.6"/><circle cx="153" cy="-726" r="3.4"/><circle cx="780" cy="-480" r="2.6"/><circle cx="795" cy="-422" r="3.4"/><circle cx="819" cy="-706" r="1.6"/><circle cx="234" cy="371" r="2.6"/><circle cx="1049" cy="-12" r="3.4"/><circle cx="1456" cy="690" r="3.4"/><circle cx="137" cy="387" r="2"/><circle cx="1304" cy="-281" r="3.4"/><circle cx="865" cy="-658" r="2"/><circle cx="761" cy="890" r="2"/><circle cx="361" cy="547" r="2"/><circle cx="668" cy="112" r="2.6"/><circle cx="529" cy="209" r="1.6"/><circle cx="1455" cy="-555" r="1.6"/><circle cx="1327" cy="-262" r="1.6"/><circle cx="1116" cy="-674" r="3.4"/><circle cx="1465" cy="330" r="3.4"/><circle cx="1077" cy="-745" r="2"/></g></svg><div id="shade"></div><div id="card">
+<h1>Новосибирск</h1>
+<p>Зимний город, каким он есть: настоящие улицы, дома, вывески, метро и транспорт. Гуляйте пешком, садитесь за руль, катайтесь на лыжах.</p>
+<fieldset id="from"><legend>Откуда начать</legend><div></div></fieldset>
+<div id="act"><button id="go" disabled><i></i><span>Загружаем город…</span></button><button id="cont" style="display:none"></button></div>
+<div id="more"><details><summary>Управление</summary><div class="k" id="ctl"><b>W A S D</b> — идти / газ и руль &nbsp; <b>мышь</b> — смотреть<br><b>Shift</b> — бежать &nbsp; <b>E</b> — сесть в машину / выйти<br><b>Пробел</b> — ручник &nbsp; <b>T</b> — подогнать машину к себе<br><b>K</b> — встать на лыжи / снять: <b>W</b> толкаться, <b>S</b> плуг, <b>Пробел</b> прыжок &nbsp; <b>L</b> — на вершину лыжного спуска<br><b>N</b> — время суток (по умолчанию как сейчас в Новосибирске) &nbsp; <b>C</b> — вид из кабины / снаружи, на лыжах — из глаз &nbsp; <b>P</b> — качество графики &nbsp; <b>M</b> — звук вкл/выкл &nbsp; <b>H</b> — сигнал в машине<br><b>G</b> — карта, поиск и телепорт &nbsp; <b>B</b> — погода &nbsp; <b>U</b> — скрыть надписи &nbsp; <b>O</b> — настройки<br>Автобусы, троллейбусы, трамваи и электрички: на остановке нажмите <b>E</b> у стоящего транспорта<br>Метро: подойдите к красному знаку «М» и нажмите <b>E</b>; в поезд — <b>E</b> у края платформы<br>Ледяная горка на детской площадке: <b>E</b> у лестницы</div></details><details><summary>О данных и моделях</summary><p>Карта охватывает центр и север города в радиусе 5 км. Улицы, дома, дворы, школы и вывески взяты из открытых карт (OpenStreetMap / Overture Maps). Рельеф настоящий, по спутниковой модели Copernicus DEM (© DLR e.V., Airbus DS; предоставлено COPERNICUS, ЕС и ESA). Транспорт ходит по своим настоящим маршрутам.</p><p class="cr">Модели: люди — Microsoft Rocketbox (MIT), зимняя одежда сделана для игры; машины — osrf/car_demo, Autoware sample_vehicle, Webots Sprinter (Apache 2.0), хэтчбек osrf/gazebo_models — Nathan Koenig (CC BY 3.0), седан — Webots / Cyberbotics (CC BY 4.0); модели изменены. Записи птиц, собак, поезда и самолёта — ESC-50 / Freesound (CC0).</p></details></div>
 </div></div>
+<script>document.body.classList.add('intro');{ // real progress: bytes of the files the game waits for
+  const F = window.fetch, bar = document.querySelector('#go i'), tx = document.querySelector('#go span'), all = 19729606; let n = 0;
+  window.introStep = b => { n += b; const go = document.getElementById('go'); if (!go.disabled) return; const k = Math.min(1, n / all); bar.style.width = k * 100 + '%'; tx.textContent = k < 0.97 ? 'Загружаем город… ' + Math.round(k * 100) + '%' : 'Строим дома…'; }; window.introBytes = () => n;
+  window.fetch = async (...a) => { const r = await F(...a); if (!r.ok || !r.body || !window.TransformStream || !document.getElementById('go').disabled) return r; try { return new Response(r.body.pipeThrough(new TransformStream({ transform(c, q) { window.introStep(c.length); q.enqueue(c); } })), { status: r.status, headers: r.headers }); } catch (e) { return r; } }; }</script>
 <script type="module">
 import * as THREE from './vendor.js';
 import { GLTFLoader } from './gltf.js';
@@ -131,7 +149,7 @@ const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass, mer
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches;
-if (isTouch) { document.body.classList.add('touch', 'm-walk'); document.querySelector('#card .k').innerHTML = '<b>Пешком:</b> палец в левой части экрана — идти, в правой — осмотреться<br><b>В машине:</b> слева руль (ведите пальцем вбок), справа педали: газ и тормоз, он же задний ход<br>Жёлтая кнопка появляется, когда есть что сделать: сесть, войти, выйти<br><b>☰</b> — лыжи, вызвать машину, погода · <b>карта</b> в углу — телепорт · <b>⚙</b> — настройки'; }
+if (isTouch) { document.body.classList.add('touch', 'm-walk'); $('ctl').innerHTML = '<b>Пешком:</b> палец в левой части экрана — идти, в правой — осмотреться<br><b>В машине:</b> слева руль (ведите пальцем вбок), справа педали: газ и тормоз, он же задний ход<br>Жёлтая кнопка появляется, когда есть что сделать: сесть, войти, выйти<br><b>☰</b> — лыжи, вызвать машину, погода · <b>карта</b> в углу — телепорт · <b>⚙</b> — настройки'; }
 const goBtn = $('go');
 
 // ------------------------------------------------------------------ data
@@ -140,7 +158,7 @@ let D;
 try {
   const resp = await fetch('./data.json');
   D = await resp.json();
-} catch (err) { goBtn.textContent = 'Не удалось загрузить карту'; throw err; }
+} catch (err) { goBtn.lastChild.textContent = 'Не удалось загрузить карту'; throw err; }
 
 const R_WORLD = 5000, CH = 250;
 // ------------------------------------------------------------------ relief: height of the ground on an 8 m grid (Copernicus GLO-30, cleaned of houses and tree crowns, dk89/../README).
@@ -249,12 +267,13 @@ function nodeId(x, z) { const k = Math.round(x * 10) + ',' + Math.round(z * 10);
 const GC = 50, roadGrid = new Map();
 const gkey = (x, z, s) => (Math.floor(x / s) + 512) * 2048 + Math.floor(z / s) + 512;
 const roadL = []; for (const r of D.roads) { const p = dec(r, 3), c = cutRoad(r[0], p); for (const [q, f] of c || [[p, 0]]) { const u = !f && r[0] < 14 && cutUp(q, r[0] <= 7 ? 'c' : 'cf'); if (u) for (const [w, o] of u) roadL.push([r, w, o || 0]); else roadL.push([r, q, f]); } }
+const NM_DK = D.names.indexOf('улица Дуси Ковальчук');
 for (const [r, pts, dkf] of roadL) {
   const n = pts.length / 2; if (n < 2 || dkf === 2) continue;
   const cum = new Float32Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
   const cls = r[0], one = r[1] === 1;
-  let w = W_CLS[cls]; if (one && cls <= 3) w = Math.max(7, w * 0.55); if (dkf === 1 && cls === 1) w = 10;
-  const e = { cls, one, name: r[2], pts, cum, len: cum[n - 1], w, a: -1, b: -1, stamp: 0, dk: dkf === 1, up: typeof dkf === 'object' ? dkf : null };
+  let w = W_CLS[cls]; if (one && cls <= 3) w = Math.max(7, w * 0.55); if (dkf === 1 && cls === 1) w = 10; const wide = one && cls === 1 && r[2] === NM_DK && pts[0] < 560; if (wide) w = 10.6;   // Dusi Kovalchuk: three lanes each way with only a double line between them
+  const e = { cls, one, wide, name: r[2], pts, cum, len: cum[n - 1], w, a: -1, b: -1, stamp: 0, dk: dkf === 1, up: typeof dkf === 'object' ? dkf : null };
   if (e.len < 0.05) continue;
   if (cls < 14) { e.a = nodeId(pts[0], pts[1]); e.b = nodeId(pts[n * 2 - 2], pts[n * 2 - 1]); nodeEdges[e.a].push(e); if (e.b !== e.a) nodeEdges[e.b].push(e); }
   edges.push(e);
@@ -1206,19 +1225,19 @@ function* chunkSteps(ch) {
     const cls = e.cls, col = ROAD_C[cls];
     if (cls >= 8) { ribbon(r1, e.pts, e.w, 0, col, false); if (cls >= 14) { ribbon(r1, e.pts, 0.16, 0, TYRE, false); } }
     else if (cls >= 4) ribbon(r2, e.pts, e.w, 0, col, true);
-    else { ribbon(r3, e.pts, e.w, 0, col, true); for (const sd of [-1, 1]) ribbon(r3b, offsetPts(e.pts, sd * (e.w / 2 - 0.8)), 1.6, 0, sd > 0 ? SLUSH : col, false, sd > 0 ? col : SLUSH); }
+    else { ribbon(r3, e.pts, e.w, 0, col, true); for (const sd of e.wide ? [1] : [-1, 1]) ribbon(r3b, offsetPts(e.pts, sd * (e.w / 2 - 0.8)), 1.6, 0, sd > 0 ? SLUSH : col, false, sd > 0 ? col : SLUSH); }
     if (cls >= 4 && cls <= 7 && e.len > 6) for (const of of (cls >= 6 ? [-0.8, 0.8] : [-2.3, -0.9, 0.9, 2.3])) ribbon(r2b, offsetPts(e.pts, of), 0.5, 0, TRACK_C[cls], false);
     // lamps along bigger streets
-    if (cls <= 4 && e.len > 12) { const step = cls <= 3 ? 42 : 60; let side = rnd() < 0.5 ? 1 : -1; for (let s = rnd() * step; s < e.len; s += step) { const p = pointAt(e, s), off = (e.w / 2 + 1.2) * side, lx = p.x - p.tz * off, lz = p.z + p.tx * off; if (cls <= 3 && !e.one) side = -side; if (solidAt(lx, lz) || ovAt(lx, lz, 2, 2)) continue; prop.cyl(lx, 0, lz, 8, 0.085, POLE, 7); pool(lx + p.tz * side * 0.8, lz - p.tx * side * 0.8, 9.5); prop.box(lx + p.tz * side * 0.8, 8, lz - p.tx * side * 0.8, 0.5, 0.14, 0.5, 0, POLE); lamps.push(lx + p.tz * side * 0.8, 7.8, lz - p.tx * side * 0.8); } }
+    if (cls <= 4 && e.len > 12) { const step = cls <= 3 ? 42 : 60; let side = rnd() < 0.5 || e.wide ? 1 : -1; for (let s = rnd() * step; s < e.len; s += step) { const p = pointAt(e, s), off = (e.w / 2 + 1.2) * side, lx = p.x - p.tz * off, lz = p.z + p.tx * off; if (cls <= 3 && !e.one) side = -side; if (solidAt(lx, lz) || ovAt(lx, lz, 2, 2)) continue; prop.cyl(lx, 0, lz, 8, 0.085, POLE, 7); pool(lx + p.tz * side * 0.8, lz - p.tx * side * 0.8, 9.5); prop.box(lx + p.tz * side * 0.8, 8, lz - p.tx * side * 0.8, 0.5, 0.14, 0.5, 0, POLE); lamps.push(lx + p.tz * side * 0.8, 7.8, lz - p.tx * side * 0.8); } }
     // parked cars in yards
     if ((cls === 7 || cls === 4) && e.len > 14) { let s = 4 + rnd() * 30; const side = rnd() < 0.5 ? 1 : -1; while (s < e.len - 4) { const p = pointAt(e, s), off = (e.w / 2 + (cls === 7 ? 0.9 : -0.6)) * side, px = p.x - p.tz * off, pz = p.z + p.tx * off; const tx = p.tx, tz = p.tz;
         if (!solidAt(px, pz) && !solidAt(px + tx * 2.2, pz + tz * 2.2) && !solidAt(px - tx * 2.2, pz - tz * 2.2) && !inPassage(px, pz) && Math.hypot(px, pz) > 14 && Math.hypot(px - pcar.x, pz - pcar.z) > 6) { parked.push(px, pz, Math.atan2(tx, tz) + (rnd() < 0.5 ? Math.PI : 0), rnd() * PAL_CAR.length | 0, rnd() < 0.7 ? 1 : 0); ch.obst.push(px + tx * 1.1, pz + tz * 1.1, px - tx * 1.1, pz - tz * 1.1); }
         s += 5.5 + (rnd() < 0.45 ? 0 : rnd() * (cls === 7 ? 45 : 90)); } }
   }
-  for (const e of ch.e) if (e.cls <= 2 && !e.one) ribbon(r3, e.pts, 0.22, 0, MARK, false);
+  for (const e of ch.e) if (e.cls <= 2 && !e.one) ribbon(r3, e.pts, 0.22, 0, MARK, false); else if (e.wide) ribbon(r3, offsetPts(e.pts, -(e.w / 2 - 0.22)), 0.15, 0, MARK, false);
   const bank = new Acc(false);
   for (const e of ch.e) { yield; const cls = e.cls, hw = e.w / 2; if (cls > 13 || e.len < 8) continue;
-    for (const sd of [-1, 1]) {
+    for (const sd of e.wide ? [1] : [-1, 1]) {
       if (cls <= 3) { bankStrip(r1, e, sd, hw, [[0.3, 0], [2.5, 0]], 6, 0.2, ROAD_C[8], true); bankStrip(bank, e, sd, hw, PROF_KERB, 5, -0.4, null, true); bankStrip(bank, e, sd, [hw + 3.75, hw + 6.8, hw + 10], PROF_BANK, 2.2, 0.9); }
       else if (cls <= 6) { bankStrip(bank, e, sd, hw - 0.05, PROF_KERB_S, 6, -0.4, null, true); bankStrip(bank, e, sd, [hw + 2.7, hw + 5.2], PROF_BANK_S, 2.6, 0.7); }
       else if (cls === 7) bankStrip(bank, e, sd, [hw + 3.0, hw + 5.2], PROF_BANK_S, 2.6, 0.7);
@@ -1553,13 +1572,14 @@ function ownCarPose(ds) { const g = pcar.mesh, U = g.userData, V = U.V; if (!U.w
   for (const w of U.wh) { w.m.rotation.x = U.wr; w.m.rotation.y = w.front ? -(pcar.st || 0) : 0; w.m.position.y = pcar.air > 0.08 ? -0.06 : 0; }
   for (const i of [0, 5]) { const b = g.children[i]; b.rotation.set(bp, 0, br); b.position.y = bz; } }
 function tidyCar(dt) { if ((tidyT += dt) < 2) return; tidyT = 0; if (player.inCar || Math.hypot(pcar.x - player.x, pcar.z - player.z) < 70) return; if (onRoadAt(pcar.x, pcar.z, 0.8)) parkCar(pcar.x, pcar.z); }
-function placeCarNear(x, z) { if (parkCar(x, z)) return true; const n = nearestEdge(x, z, 400, e => e.cls <= 7); if (!n) return false; const off = n.e.w / 2 + 1.35; pcar.x = n.x - n.tz * off; pcar.z = n.z + n.tx * off; pcar.h = pcar.camH = Math.atan2(n.tx, n.tz); pcar.vx = pcar.vz = 0; return true; }
+function placeCarNear(x, z, far = 1e9) { if (parkCar(x, z) && Math.hypot(pcar.x - x, pcar.z - z) < far) return true; const n = nearestEdge(x, z, 400, e => e.cls <= 7); if (!n) return false; parkSign.visible = false; const off = n.e.w / 2 + 1.35; pcar.x = n.x - n.tz * off; pcar.z = n.z + n.tx * off; pcar.h = pcar.camH = Math.atan2(n.tx, n.tz); pcar.vx = pcar.vz = 0; return true; }
+// name, where one stands [x, z], what one looks at [x, height, z], distance of the camera on the title screen, whether it only sways before the front
+const FROM = [['Площадь Ленина', [1262, 2806], [1350, 13, 2795], 92, 1], ['Вокзал', [-250, 2205], [-330, 12, 2170], 80, 1], ['Театр «Глобус»', [1640, 3300], [1676, 10, 3353], 85, 0], ['Площадь Калинина', [700, -470], [657, 4, -468], 80, 0], ['Цирк', [545, 1470], [495, 9, 1518], 64, 1]]; let from = FROM[0];
+function startAt(F) { from = F; const [x, z] = F[1]; placeCarNear(x, z, 75); player.inCar = false; teleport(x, z); player.yaw = Math.atan2(player.x - F[2][0], player.z - F[2][2]); player.pitch = 0.05; }
+function introCam() { const [, p, T, R, sway] = from, a0 = Math.atan2(p[0] - T[0], p[1] - T[2]), a = sway ? a0 + Math.sin(time * 0.07) * 0.42 : a0 + time * 0.035, x = T[0] + Math.sin(a) * R, z = T[2] + Math.cos(a) * R; camera.position.set(x, 11 + 3 * Math.sin(time * 0.05), z); const w = innerWidth > 700 ? 0.2 : 0; camera.lookAt(T[0], T[1], T[2]); camera.rotateY(w); if (!w) camera.rotateX(-0.16); }
 function initPositions(saved) {
   if (saved && typeof saved.x === 'number') { Object.assign(player, { x: saved.x, z: saved.z, yaw: saved.yaw || 0, inCar: !!saved.inCar }); Object.assign(pcar, { x: saved.cx, z: saved.cz, h: saved.ch || 0, camH: saved.ch || 0 }); if (saved.mode != null && !autoTime) setMode(saved.mode); return; }
-  placeCarNear(0, 0);
-  const fx = Math.sin(pcar.h), fz = Math.cos(pcar.h); // stand on the kerb next to the car, looking along the street
-  player.x = pcar.x - fx * 4.5; player.z = pcar.z - fz * 4.5; for (const [f, o] of [[-4.5, 1.2], [-4.5, 0], [-5.5, -0.6], [0, 2.4], [4.5, 0], [-6, -3]]) { const x = pcar.x + fx * f + (pcar.ox || 0) * o, z = pcar.z + fz * f + (pcar.oz || 0) * o; if (!blocked(x, z, 0.4)) { player.x = x; player.z = z; break; } }
-  player.yaw = Math.atan2(-fx, -fz) + 0.5;
+  startAt(FROM[0]);
 }
 
 // input
@@ -1621,7 +1641,7 @@ function toggleCar() { if (player.uc) return;
     for (const [s, f] of [[1.7, 0], [-1.7, 0], [2.2, 0], [-2.2, 0], [0, -3.4], [0, 3.4]]) { const x = pcar.x + fz * s + fx * f, z = pcar.z - fx * s + fz * f; if (!blocked(x, z, 0.35)) { player.x = x; player.z = z; player.inCar = false; player.yaw = pcar.h + Math.PI; player.pitch = 0; pcar.vx = pcar.vz = 0; carDoor(false); return; } } }
   else if (Math.hypot(pcar.x - player.x, pcar.z - player.z) < 6 && !pcar.dk === !player.dk) { player.inCar = true; camYawOff = 0; pcar.camH = pcar.h; carDoor(true); toastUntil = performance.now() + 5000; elHint.style.display = 'block'; elHint.textContent = isTouch ? 'Слева руль, справа педали. Камера — вид из кабины или снаружи' : 'C — вид из кабины или снаружи'; }
 }
-function callCar() { if (player.inCar) return; if (parkCar(player.x, player.z)) { toastUntil = performance.now() + 3000; elHint.style.display = 'block'; elHint.textContent = 'Машина на парковке, до неё ' + Math.round(Math.hypot(pcar.x - player.x, pcar.z - player.z)) + ' м'; } }
+function callCar() { if (player.inCar) return; if (placeCarNear(player.x, player.z, 75)) { toastUntil = performance.now() + 3000; elHint.style.display = 'block'; elHint.textContent = (parkSign.visible ? 'Машина на парковке, до неё ' : 'Машина у обочины, до неё ') + Math.round(Math.hypot(pcar.x - player.x, pcar.z - player.z)) + ' м'; } }
 
 let mDk = false; const _mc = [], MO = createMotion({ terrH: (x, z) => hD(x, z, mDk), terrG: (x, z, r) => gD(x, z, r, mDk), deck: (x, z) => !mDk || !inDeck(x, z) ? '' : Math.abs(deckQ(x, z)) > 12.2 ? 'path' : 'road', nearestEdge, solidAt, obstAt, iceN, run: (x, z) => HILLS.some(h => { const s = (x - h[0]) * h[2] + (z - h[1]) * h[3]; return s > -6 && s < h[4] + 10 && Math.abs((x - h[0]) * h[3] - (z - h[1]) * h[2]) < 8; }), R: R_WORLD, weather: () => weather, inSquare: (x, z) => PLAZA.some(p => pip(p, x, z)), cars(x, z) { _mc.length = 0;
   for (const a of agents) if (a.kind === 0 && (a.oy < -20) === !!mDk && Math.abs(a.x - x) < 14 && Math.abs(a.z - z) < 14) _mc.push([a.x, a.z, a.yaw, a.hl || 2.2, Math.sin(a.yaw) * a.v, Math.cos(a.yaw) * a.v, a]);
@@ -2861,7 +2881,7 @@ function teleport(x, z) {
 }
 const elStreet = $('street'), elPoi = $('poi'), elHint = $('hint'), elSpeed = $('speed'), elSpv = $('spv');
 function updateHud() {
-  const n = nearestEdge(player.x, player.z, 45, e => e.name >= 0); elStreet.textContent = n ? D.names[n.e.name] : 'Заельцовский район';
+  const n = nearestEdge(player.x, player.z, 45, e => e.name >= 0); elStreet.textContent = n ? D.names[n.e.name] : (FROM.find(F => Math.hypot(F[1][0] - player.x, F[1][1] - player.z) < 110) || ['Новосибирск'])[0];
   let best = null, bd = 70 * 70; bd = 45 * 45; for (const p of pois) { const d = (p.x - player.x) ** 2 + (p.z - player.z) ** 2; if (d < bd) { bd = d; best = p; } } elPoi.textContent = best ? 'Рядом: ' + best.n + (best.c ? ' · ' + best.c : '') : '';
   const dc = Math.hypot(pcar.x - player.x, pcar.z - player.z); let hint = '';
   if (!player.inCar && dc < 6) hint = isTouch ? '' : 'E — сесть в машину';
@@ -2889,9 +2909,10 @@ function start(saved) {
   for (let i = 0; i < 40; i++) updateAgents(0.016, player.x, player.z, 0, 0);
   window.claude?.hot?.snapshot?.(() => ({ x: player.x, z: player.z, yaw: player.yaw, inCar: player.inCar, cx: pcar.x, cz: pcar.z, ch: pcar.h, mode }));
   makeCabin();
-  try { if (localStorage.getItem('zael-cam') === '0') camMode = 0; if (localStorage.getItem('zael-help') === '1') MO.HELP.on = false; if (localStorage.getItem('zael-wheel') === '1') document.body.classList.add('arr'); } catch (e) {} goBtn.disabled = false; goBtn.textContent = 'Гулять';
-  goBtn.addEventListener('click', () => { $('overlay').style.display = 'none'; $('bS').style.display = 'flex'; started = true; if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
+  try { if (localStorage.getItem('zael-cam') === '0') camMode = 0; if (localStorage.getItem('zael-help') === '1') MO.HELP.on = false; if (localStorage.getItem('zael-wheel') === '1') document.body.classList.add('arr'); } catch (e) {} goBtn.disabled = false; goBtn.textContent = 'Гулять'; $('overlay').classList.add('ready');
+  goBtn.addEventListener('click', () => { $('overlay').style.display = 'none'; document.body.classList.remove('intro'); $('bS').style.display = 'flex'; started = true; if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
   goBtn.addEventListener('click', () => { setTimeout(() => $('keys').classList.add('off'), 30000); });
+  { const box = $('from').lastElementChild; for (const F of FROM) { const b = document.createElement('button'); b.type = 'button'; b.textContent = F[0]; b.setAttribute('aria-pressed', F === from); b.addEventListener('click', () => { startAt(F); for (const q of box.children) q.setAttribute('aria-pressed', q === b); }); box.append(b); } }
   let sv = null; try { sv = JSON.parse(localStorage.getItem('zael-pos')); } catch (e) {} if (Array.isArray(sv) && sv.length > 2 && sv.slice(0, 3).every(Number.isFinite) && Math.hypot(sv[0], sv[1]) < R_WORLD && Math.hypot(sv[0] - player.x, sv[1] - player.z) > 40) { const b = $('cont'); b.style.display = 'block'; b.textContent = 'Продолжить с прошлого места' + (sv[3] ? ': ' + sv[3] : ''); b.addEventListener('click', () => { teleport(sv[0], sv[1]); player.yaw = sv[2]; goBtn.click(); }); }
   renderer.setAnimationLoop(loop);
 }
@@ -2903,7 +2924,7 @@ function loop(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt; frame++;
   const ox = player.x, oz = player.z;
   updateTransit(dt);   // before the player: the camera of a passenger is set from this frame's position of the vehicle
-  if (started) updatePlayer(dt); else { const a = time * 0.05 + 0.6; camera.position.set(player.x + Math.cos(a) * 30, 16, player.z + Math.sin(a) * 30); camera.lookAt(player.x, 4, player.z); }
+  if (started) updatePlayer(dt); else introCam();
   const vx = (player.x - ox) / Math.max(dt, 0.001), vz = (player.z - oz) / Math.max(dt, 0.001);
   tidyCar(dt); if ((frame & 15) === 3) parkedNear(); { const v = pcar.vx * Math.sin(pcar.h) + pcar.vz * Math.cos(pcar.h); ownCarPose(v * dt); carLook(pcar.mesh, 0, player.inCar && ((keys.KeyS || keys.ArrowDown || tBrk > 0) && v > 0.5 || keys.Space) ? 1 : 0); }
   pcar.mesh.position.set(pcar.x, (pcar.air || 0) + dOff(pcar.x, pcar.z, pcar.dk), pcar.z); pcar.mesh.rotation.y = pcar.h; pcar.mesh.visible = !(player.inCar && camMode === 1 && !lookBack && !keys.KeyX);

@@ -66,7 +66,7 @@ export function createTraffic(W) {
 
   // ---------------------------------------------------------------- driving
   const angN = a => a - Math.round(a / 6.283185) * 6.283185, P0 = { x: 0, z: 0, tx: 0, tz: 1 };
-  const lanes = e => e.one ? (e.w > 6.4 ? [-e.w / 4, e.w / 4] : [0]) : [e.w / 4];
+  const lanes = e => e.one ? e.w > 9.5 ? [-e.w / 3, 0, e.w / 3] : (e.w > 6.4 ? [-e.w / 4, e.w / 4] : [0]) : [e.w / 4];
   const nearLane = (e, o) => { const L = lanes(e); let b = L[0]; for (const l of L) if (Math.abs(l - o) < Math.abs(b - o)) b = l; return b; };
   function next(e, dir, a) { const node = dir > 0 ? e.b : e.a, c = [], w = []; let tot = 0; for (const e2 of nodeEdges[node]) { if (e2 === e || !carOK(e2) || e2.a === e2.b || e2.one && e2.a !== node) continue; let wt = e2.name === e.name && e.name >= 0 ? 4 : 1; wt *= e2.cls <= 3 ? 2 : 0.6; const d2 = e2.a === node ? 1 : -1, t0 = tang(e, dir, false), t1 = tang(e2, d2, true), dot = t0[0] * t1[0] + t0[1] * t1[1]; if (dot < -0.75) continue; if (a.siren) wt *= dot > 0.7 && e2.cls <= 3 ? 8 : 0.3; c.push([e2, d2]); w.push(wt); tot += wt; } if (!c.length) return null; let r = Math.random() * tot, k = 0; while (k < c.length - 1 && (r -= w[k]) > 0) k++; return { e: c[k][0], dir: c[k][1] }; }
   function tang(e, dir, start) { const p = pointAt(e, dir > 0 === start ? Math.min(2, e.len * 0.3) : Math.max(e.len - 2, e.len * 0.7), P0); return [p.tx * dir, p.tz * dir]; }
