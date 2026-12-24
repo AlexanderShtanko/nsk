@@ -20,15 +20,20 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
   const M = 1350, IZ = 2100, LA = 1.25, LB = 1.42, L = LA + LB, HCG = 0.52, RW = 0.31, FD = 4.1, GR = [3.6, 2.05, 1.36, 0.97, 0.76], RIM = [[0.82, 1.95], [-0.82, 1.95], [0.82, -1.95], [-0.82, -1.95], [0.86, 0.75], [-0.86, 0.75], [0.86, -0.75], [-0.86, -0.75], [0, 2.05], [0, -2.05]], sF = {}, sR = {}, _n = [0, 0];
   const torque = r => r < 900 ? 150 : r < 4000 ? 158 + 52 * Math.sin((r - 900) / 3100 * 1.5708) : 210 - (r - 4000) * 0.03;
   function carReset(c) { Object.assign(c, { w: 0, st: 0, gear: 0, rpm: 900, shT: 0, ax: 0, slip: 0, spin: 0, Y: null, vY: 0, air: 0, bz: 0, bzv: 0, bp: 0, bpv: 0, br: 0, brv: 0, thr: 0, brake: 0, hitV: 0, surf: 'road', gp: 0, gr: 0 }); }
+  // help = true: studded winter tyres and stability control. The steering asks for no more than the tyres can give, the turn follows the front wheels and a slide is
+  // caught before it grows; the handbrake still breaks the rear loose. help = false: the bare car.
+  const HELP = { on: true };
   function car(c, dt, thr, steer, hb) {
+    const help = HELP.on && !hb;
     if (c.w === undefined) carReset(c); c.hitV = 0; if (c.sx !== undefined && Math.hypot(c.sx - c.x, c.sz - c.z) > 12) { c.sx = undefined; c.w = 0; c.Y = null; c.air = 0; }
-    let fx = Math.sin(c.h), fz = Math.cos(c.h); surface(c.x + fx * LA, c.z + fz * LA, sF); surface(c.x - fx * LB, c.z - fz * LB, sR); c.surf = sR.k;
+    let fx = Math.sin(c.h), fz = Math.cos(c.h); surface(c.x + fx * LA, c.z + fz * LA, sF); surface(c.x - fx * LB, c.z - fz * LB, sR); if (HELP.on) for (const o of [sF, sR]) o.mu = Math.max(o.mu * 1.25, 0.34); c.surf = sR.k;
     const g = W.terrG(c.x, c.z, 2), gx = g[0], gz = g[1], n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
     c.gp = gx * fx + gz * fz; c.gr = gx * -fz + gz * fx;   // slope along the car and towards its right side
     const v0 = c.vx * fx + c.vz * fz, braking = thr < 0 && v0 > 0.6 || thr > 0 && v0 < -0.6, drive = braking ? 0 : thr; c.thr = thr; c.brake = braking || hb ? 1 : 0;
-    const sp0 = Math.abs(v0), beta = sp0 > 3 ? Math.atan2(c.vx * -fz + c.vz * fx, sp0) : 0, lim = Math.min(0.6, Math.atan(L * sF.mu * G0 * 1.25 / Math.max(4, v0 * v0)) + 0.09);
-    let stT = clamp(steer, -1, 1) * lim; if (v0 > 4) stT = clamp(stT + clamp(beta, -0.45, 0.45) * 0.55, -0.62, 0.62);   // the driver steers into a skid a little by himself
-    c.st += clamp(stT - c.st, -2.6 * dt, 2.6 * dt);
+    const sp0 = Math.abs(v0), beta = sp0 > 3 ? Math.atan2(c.vx * -fz + c.vz * fx, sp0) : 0, mu = Math.min(sF.mu, sR.mu), lim = HELP.on ? Math.min(0.6, Math.atan(L * mu * G0 * 0.74 / Math.max(3, v0 * v0)) + 0.012) : Math.min(0.6, Math.atan(L * sF.mu * G0 * 1.25 / Math.max(4, v0 * v0)) + 0.09);
+    let stT = clamp(steer, -1, 1) * lim; if (v0 > 4) stT = clamp(stT + clamp(beta, -0.45, 0.45) * (HELP.on ? 0.25 : 0.55), -0.62, 0.62);   // the driver steers into a skid a little by himself
+    if (HELP.on) { const q = lim / 0.17 + (Math.abs(stT) < Math.abs(c.st) ? 0.9 : 0.25); c.st += clamp((stT - c.st) * Math.min(1, dt * 11), -q * dt, q * dt); }   // lock to lock takes about as long at any speed, the wheel comes back quicker
+    else c.st += clamp(stT - c.st, -2.6 * dt, 2.6 * dt);
     // gearbox
     c.shT = Math.max(0, c.shT - dt); if (v0 < -0.3 || drive < 0) c.gear = 0; else if (!c.shT) { const r = sp0 / RW * FD * GR[c.gear] * 9.55, up = 2600 + 2700 * Math.abs(thr); if (r > up && c.gear < 4) { c.gear++; c.shT = 0.25; } else if (c.gear > 0 && sp0 / RW * FD * GR[c.gear - 1] * 9.55 < up * 0.62) { c.gear--; c.shT = 0.2; } }
     const ratio = FD * GR[c.gear], rw = Math.max(900, sp0 / RW * ratio * 9.55); let spin = 0, slipV = 0;
@@ -41,7 +46,7 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
         if (drive) { const F = drive < 0 ? drive * 5200 * clamp(1.25 - av / 7, 0, 1) : c.shT > 0.08 ? 0 : Math.min(torque(rw) * ratio * 0.88 / RW, 95000 / Math.max(3, av)) * drive; Ff = F * 0.45; Fr = F * 0.55; }
         else if (!braking) { const eb = av > 0.4 ? -sg * (140 + 26 * GR[c.gear] * Math.min(av, 14)) : 0; Ff = eb / 2; Fr = eb / 2; }   // engine braking
         if (braking) { const B = 11500 * Math.abs(thr); Ff = -sg * B * 0.64; Fr = -sg * B * 0.36; }
-        const cap = (F, P) => { if (Math.abs(F) > P * 0.93) { spin = Math.max(spin, Math.abs(F) / P - 0.93); return Math.sign(F) * P * 0.9; } return F; };   // ABS and traction control keep a rest of the grip for steering
+        const cap = (F, P) => { const lm = help && !braking ? 0.6 : 0.93; if (Math.abs(F) > P * lm) { spin = Math.max(spin, help && !braking ? 0 : Math.abs(F) / P - 0.93); return Math.sign(F) * P * (help ? braking ? 0.86 : 0.6 : 0.9); } return F; };   // ABS and traction control keep a rest of the grip for steering
         Ff = cap(Ff, Pf); Fr = cap(Fr, Pr);
         const d = Math.max(0.6, av), af = Math.atan2(vy + LA * c.w, d) - c.st * sg, ar = Math.atan2(vy - LB * c.w, d), Cf = 8.5, Cr = 9.5;
         let Yf = -Pf * Math.tanh(Cf * af) * Math.sqrt(Math.max(0.12, 1 - (Ff / Pf) ** 2)), Yr = -Pr * Math.tanh(Cr * ar) * Math.sqrt(Math.max(0.12, 1 - (Fr / Pr) ** 2));
@@ -50,6 +55,8 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
         const cs = Math.cos(c.st), sn = Math.sin(c.st), rr = (sF.rr + sR.rr) / 2, res = -sg * Math.min(av / h * M * 0.5, M * (G0 * rr + (sF.dv + sR.dv) / 2 * av)) - 0.42 * vx * av;
         const X = Ff * cs - Yf * sn + Fr + res, Y = Yf * cs + Ff * sn + Yr; axT = X / M; azT = Y / M; c.ax += (axT - c.ax) * Math.min(1, h * 14); c.w += (LA * (Yf * cs + Ff * sn) - LB * Yr) / IZ * h; c.ay = azT;
         vx += axT * h; vy += azT * h; if (Math.sign(vx) !== sg && av < 0.4 && !drive) vx = 0;
+        if (help && av > 2.5) { const wt = clamp(vx * Math.tan(c.st) / (L * (1 + av * av / 1400)), -mu * G0 / av, mu * G0 / av), q = sstep(2.5, 6, av); c.w += clamp((wt - c.w) * 7, -5, 5) * h * q;   // yaw moment of the single braked wheels
+          const vk = wt * LB * 0.6 - wt * av * av * 0.004, dv = vy - vk, a = Math.max(1.5, mu * G0 * 0.55); vy -= clamp(dv * 5, -a, a) * h * q; }
         const k = sstep(0.8, 3.2, Math.abs(vx)), wk = vx * Math.tan(c.st) / L; if (k < 1) { const q = 1 - (1 - k) * Math.min(1, h * 25); c.w = wk + (c.w - wk) * q; vy = wk * LB + (vy - wk * LB) * q; }
         c.vx = fx * vx + rx * vy - G0 * gx * h; c.vz = fz * vx + rz * vy - G0 * gz * h;
         if (!drive && Math.abs(vx) < 0.35 && Math.abs(vy) < 0.4 && Math.hypot(gx, gz) < sR.mu * 0.95) { c.vx = c.vz = c.w = 0; }   // the brakes hold the car on a slope
@@ -92,5 +99,5 @@ export function createMotion(W) {   // W: terrH, terrG, nearestEdge, solidAt, ob
     if (s.air <= 0.02 || !s.hop && s.air < 0.14 && s.vY <= climb + 0.6) { const d = climb - s.vY; if (d > 1.5) { s.landed = d; s.crouch = Math.min(1, d * 0.16); if (d > 11) { s.fall = 1.4; s.vx *= 0.2; s.vz *= 0.2; } } s.Y = H; s.vY = climb; s.air = 0; s.hop = false; } else if (s.air > 0.14) s.hop = true;
     s.ph += dt * (s.push > 0 ? (sprint ? 1.15 : 0.85) : 0); s.crouch += ((v > 9 && f >= 0 ? 0.75 : v > 3.5 ? 0.35 : 0.12) - s.crouch) * Math.min(1, dt * 4); s.lean += (clamp(-s.turn * Math.min(v0, 14) * 0.05, -0.42, 0.42) - s.lean) * Math.min(1, dt * 7);
   }
-  return { surface, car, carReset, ski, skiReset };
+  return { HELP, surface, car, carReset, ski, skiReset };
 }
