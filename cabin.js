@@ -79,7 +79,7 @@ export function createCabin({ THREE, scene, pedG, joints, mats, canvasTex, mapCa
     const m = P.c.mat.clone(); m.onBeforeCompile = P.c.mat.onBeforeCompile; m.defines = { ...m.defines, TER_OFF: 1 }; m.side = THREE.DoubleSide; m.envMapIntensity = 0.5; arms = new THREE.SkinnedMesh(g, m); arms.bindMode = 'detached'; arms.frustumCulled = false; arms.boundingSphere = new THREE.Sphere(V3(0, 0.9, 0), 3); arms.receiveShadow = true; sk = mkSkel(THREE); arms.skeleton = sk; arms.renderOrder = 21; rig = new Rig(joints[P.c.n]); arms.position.set(...bodyAt); G.add(arms); }
   let lit = null, off = 0, gL = 0, wa = 0, sw = [0, 0, 0, 0], wt = 0, tick = 0; const _v = V3(0, 0, 0), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const rim = (a, out, back) => { _v.set(Math.cos(a) * (RR + out), Math.sin(a) * (RR + out), -back).applyEuler(col.rotation).add(W0); return [_v.x - bodyAt[0], _v.y - bodyAt[1], _v.z - bodyAt[2]]; };
-  return { G, mPaint, mirrors, rt, mcam, mats: [mPl, mPl2, mLe, mSeat, mSeat2, mRoof, mCh, mGl, mPaint, mFr, mOff], hide() { G.visible = false; },
+  return { G, mPaint, mirrors, rt, mcam, mats: [mPl, mPl2, mLe, mSeat, mSeat2, mRoof, mCh, mGl, mPaint, mFr, mOff], hide() { G.visible = false; }, prep(on) { if (!arms) driver(); for (const m of mirrors) m.material = on ? mMir : mOff; },
     // cam = absolute place of the eye, e = [pitch, yaw, roll] of the body; s = state of the car
     update(dt, cam, e, s) { if (!arms) driver(); G.visible = true; _e.set(-e[0], e[1], -e[2]);   // the camera looks along -z, the car along +z
       _q.setFromEuler(_e); G.quaternion.copy(_q); _v.set(...EYE).applyQuaternion(_q); G.position.set(cam.x - _v.x, cam.y - _v.y, cam.z - _v.z);
