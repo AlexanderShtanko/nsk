@@ -2,7 +2,7 @@
 // description per house (SPEC). Outlines are OpenStreetMap; materials, colours and the rhythm of bays were set by eye after street photographs
 // (no photograph is used as a texture). Houses without a description of their own get a typical one for their size (autoSpec) - an assumption.
 import { createLandmarks } from './lenin.js';
-export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small, placesOf = () => [], bLevel, terrH, uPom }) {
+export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small, placesOf = () => [], bLevel, terrH, uPom, rooms }) {
   const C = h => new THREE.Color(h), hex = h => '#' + h.toString(16).padStart(6, '0');
   // ---------------------------------------------------------------- surface layers (texture array): colour + roughness in alpha, normals
   const L = { plain: 0, old: 1, red: 2, sil: 3, tile: 4, stone: 5, panel: 6, corr: 7, wood: 8, granite: 9, brick: 10, snow: 11, siding: 12, bars: 13, lattice: 14, pan2: 15 }, NL = 16;
@@ -91,44 +91,24 @@ export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt,
     cell(7, 7, () => { box(0, 0, 256, 256, '#e2e0da', 0.6); for (let j = 0; j < 3; j++) glass(12, 10 + j * 82, 232, 74, { a: '#93a2b0', b: '#4a5662', lit: '#ffe9bd' }); }); }   // staircase
   const tx = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 4 : 8; return t; }, tMR = tx(cM);
   const matWin = new THREE.MeshStandardMaterial({ map: tx(cA, true), emissiveMap: tx(cE, true), emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tMR, metalnessMap: tMR, roughness: 1, metalness: 1, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  // a room is drawn behind every pane of open glass: the view ray is followed to the walls, floor and ceiling of a box, so the inside shifts as one walks by
-  const ROOM = `      float rmG = 0.0, rmO = 0.0, rmL = 1.0; vec3 rmN = vec3(0.0);
-      float rh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      vec3 room(vec2 uv, vec3 n, float sd, float shop, vec3 vp) { vec3 rel = -(vec4(vp, 0.0) * viewMatrix).xyz, V = normalize(rel), T = normalize(vec3(n.z, 0.0, -n.x) + 1e-5); vec2 c = fract(uv * 8.0), dx = dFdx(uv * 8.0), dy = dFdy(uv * 8.0); float al = dot(rel, T);
-        float W = (dFdx(al) * dx.x + dFdy(al) * dy.x) / max(dx.x * dx.x + dy.x * dy.x, 1e-12), H = (dFdx(rel.y) * dx.y + dFdy(rel.y) * dy.y) / max(dx.y * dx.y + dy.y * dy.y, 1e-12), sg = sign(W); W = clamp(abs(W), 0.5, 9.0); H = clamp(abs(H), 0.5, 4.0);
-        float h1 = fract(sd * 7.31 + 0.13), h2 = fract(sd * 17.7 + 0.37), h3 = fract(sd * 41.3 + 0.71), D = mix(3.2 + h1 * 1.6, 6.0, shop); vec3 o = vec3(c.x * W, c.y * H, 0.0), d = vec3(dot(V, T) * sg, V.y, max(-dot(V, n), 0.02));
-        vec3 lo = vec3(-0.5 - h2, -0.85, 0.0), hi = vec3(W + 0.5 + h3, H + 0.55, D), q = (mix(lo, hi, step(0.0, d)) - o) / (d + sign(d) * 1e-5 + 1e-7); float t = min(q.x, min(q.y, q.z)); vec3 p = o + d * t, w = mix(vec3(0.80, 0.74, 0.62), mix(vec3(0.62, 0.70, 0.66), vec3(0.78, 0.66, 0.62), h2), h1), col;
-        if (t == q.y) col = d.y > 0.0 ? vec3(0.86) : mix(vec3(0.36, 0.23, 0.14), vec3(0.45, 0.42, 0.38), h3) * (0.85 + 0.15 * step(0.08, fract(p.z * 5.0)));
-        else if (t == q.z) { col = w; float dx0 = lo.x + (hi.x - lo.x) * (0.15 + 0.5 * h3); if (p.x > dx0 && p.x < dx0 + 0.85 && p.y < 1.2) col = mix(vec3(0.42, 0.28, 0.18), vec3(0.75), step(0.5, h2)); else if (h1 > 0.35 && p.x > dx0 + 1.1 && p.x < dx0 + 2.5 && p.y < 0.9) col = vec3(0.30, 0.20, 0.13) * (0.8 + 0.3 * step(0.03, fract(p.x * 2.0))); }
-        else { col = w * 0.88; if (h2 > 0.45 && p.z > 1.0 && p.z < 2.8 && p.y < 1.15) col = mix(vec3(0.34, 0.24, 0.17), vec3(0.62, 0.60, 0.56), h3); }
-        if (shop > 0.5) { col = mix(col, vec3(0.70, 0.68, 0.63), 0.7); if (t != q.y && p.y < 1.7) { vec2 g = vec2(t == q.z ? p.x : p.z, p.y + 0.85); float rw = floor(g.y * 2.4), fy = fract(g.y * 2.4), ix = floor(g.x * 7.0 + rw * 3.0), hh = rh(vec2(floor(ix / 3.0), rw + sd * 9.0)); col = fy < 0.08 ? vec3(0.75) : fy < 0.45 + 0.4 * rh(vec2(ix, rw)) ? mix(vec3(0.55, 0.52, 0.48), 0.5 + 0.4 * cos(6.28 * (hh + vec3(0.0, 0.33, 0.67))), 0.45) * (0.75 + 0.35 * step(0.12, fract(g.x * 7.0))) : vec3(0.22, 0.21, 0.20); } } vec3 lp = vec3((lo.x + hi.x) * 0.5, hi.y - 0.25, D * 0.5); float ld = length(p - lp); rmL = 0.30 + 1.5 / (1.0 + ld * ld * 0.7) + 5.0 * smoothstep(0.22, 0.10, length(cross(d, lp - o)));   // the lamp itself, when it is on
-        if (h3 > 0.78 && shop < 0.5) { vec3 s = o + d * (0.16 / d.z); float px = W * (0.2 + 0.5 * h1), r = length((s.xy - vec2(px, 0.36 + 0.1 * h2)) * vec2(1.0, 0.8)); if (r < 0.13 + 0.035 * sin(atan(s.y - 0.36, s.x - px) * 9.0 + sd * 40.0) + 0.03 * sin(s.x * 61.0 + s.y * 47.0) || (abs(s.x - px) < 0.09 && s.y < 0.2)) { col = s.y < 0.2 ? vec3(0.45, 0.22, 0.12) : vec3(0.09, 0.13, 0.06); rmL = 0.35; return col; } }   // a plant on the sill
-        return col * mix(1.0, 0.13, smoothstep(0.0, 2.6, p.z)); }
-`;
-  matWin.onBeforeCompile = sh => { sh.fragmentShader = `#ifndef LOWQ
-${ROOM}#endif
+  // a furnished room is seen behind every pane of open glass (rooms.js)
+  const ROOM = rooms.GLSL;
+  matWin.onBeforeCompile = sh => { Object.assign(sh.uniforms, rooms.U); sh.fragmentShader = `${ROOM}
 ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-#ifndef LOWQ
-      { float m = texture2D(roughnessMap, vMapUv).r, fd = length(vViewPosition); rmG = smoothstep(0.05, 0.22, m); vec2 ce = floor(vMapUv * 8.0); float shop = ce.y < 0.5 && ce.x > 0.5 && ce.x < 4.5 ? 1.0 : 0.0; rmO = smoothstep(0.32, 0.95, m);
-        vec3 n = normalize((vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), 0.0) * viewMatrix).xyz); vec3 rc = vec3(0.12, 0.11, 0.10); float nr = 1.0 - smoothstep(45.0, 70.0, fd); if (rmO > 0.01 && nr > 0.0 && abs(n.y) < 0.2) { vec3 q = room(vMapUv, n, vColor.a, shop, vViewPosition); rc = mix(rc, q * 0.40, nr); rmL = mix(1.0, rmL, nr); }
-        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.75, rmG), rc, rmO); }
-#endif`)
+      { float m = texture2D(roughnessMap, vMapUv).r, fd = length(vViewPosition); rmG = smoothstep(0.05, 0.22, m); vec2 ce = floor(vMapUv * 8.0); float ro = 7.0 - ce.y, shop = ce.y < 0.5 && ce.x > 0.5 && ce.x < 4.5 ? 1.0 : 0.0, kind = shop > 0.5 ? 1.0 : ro > 6.5 ? (ce.x > 6.5 ? 3.0 : 0.0) : ro > 5.5 ? 2.0 : ro > 4.5 && ro < 5.5 && vColor.a > 0.4 ? 2.0 : 0.0;
+        vec3 n = normalize((vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), 0.0) * viewMatrix).xyz); vec3 rc = vec3(0.12, 0.11, 0.10); float nr = 1.0 - smoothstep(RM_A, RM_Z, fd); rmO = smoothstep(0.32, 0.95, m);
+        if (rmG > 0.01 && nr > 0.0 && abs(n.y) < 0.2) { vec3 q = room(vMapUv, vMapUv, n, vColor.a, kind, 0.0, vViewPosition); vec2 g1 = dFdx(vMapUv), g2 = dFdy(vMapUv);
+          // the painted curtain moves back from the pane by a hand's breadth
+          vec2 cu = (ce + clamp(fract(vMapUv * 8.0) + rmV.xy * 0.13, 0.03, 0.97)) / 8.0; float mc = textureGrad(roughnessMap, cu, g1, g2).r, k = mc < 0.12 ? smoothstep(0.32, 0.95, m) : smoothstep(0.30, 0.52, mc) * 0.66 + smoothstep(0.68, 0.95, mc) * 0.34; if (fwidth(mc) > 0.1) { k = smoothstep(0.32, 0.95, m); mc = 0.0; } rmO = mix(rmO, k * rmG, nr); vec3 cl = textureGrad(map, cu, g1, g2).rgb;
+          float fo = 0.5 + 0.5 * sin(cu.x * 8.0 * 60.0 + 1.7 * sin(cu.x * 8.0 * 17.0 + vColor.a * 40.0)); if (mc >= 0.12 && shop < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, cl * mix(1.0, 0.55 + 0.5 * fo, 1.0 - smoothstep(20.0, 45.0, fd)), nr * rmG);
+          rc = mix(rc, q * 0.62, nr); rmV.z = nr * rmG; rmE = mix(cl * vec3(1.0, 0.88, 0.70) * (0.35 + 0.4 * fo), rmE * 1.7, rmO); }
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.75, rmG), rc, rmO); }`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-#ifndef LOWQ
-      roughnessFactor = mix(roughnessFactor, 0.045, rmG);
-#endif`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-#ifndef LOWQ
-      metalnessFactor *= 1.0 - rmG;
-#endif`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-#ifndef LOWQ
-      { vec3 rl = vec3(vMapUv * 8.0, vColor.a * 30.0); normal = normalize(normal + rmG * 0.012 * vec3(sin(rl.x * 6.3 + rl.z), sin(rl.y * 5.1 + rl.z * 2.0), 0.0) + rmG * 0.02 * vec3(vColor.a - 0.5, fract(vColor.a * 7.0) - 0.5, 0.0)); }   // panes are never perfectly flat or parallel
-#endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-#ifndef LOWQ
-      totalEmissiveRadiance *= mix(1.0, rmL, rmO); if (floor(vMapUv.y * 8.0) < 0.5 && floor(vMapUv.x * 8.0) > 0.5 && floor(vMapUv.x * 8.0) < 4.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.93, 0.80) * (rmG > 0.3 ? 0.55 * mix(0.7, rmL, rmO) : 0.0);   // shops keep the light on by day
-#endif`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-#ifndef LOWQ
-      material.specularColor = mix(material.specularColor, vec3(0.15), rmG);
-#endif`); };
+      roughnessFactor = mix(roughnessFactor, 0.045, rmG);`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      metalnessFactor *= 1.0 - rmG;`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 rl = vec3(vMapUv * 8.0, vColor.a * 30.0); normal = normalize(normal + rmG * 0.012 * vec3(sin(rl.x * 6.3 + rl.z), sin(rl.y * 5.1 + rl.z * 2.0), 0.0) + rmG * 0.02 * vec3(vColor.a - 0.5, fract(vColor.a * 7.0) - 0.5, 0.0)); }   // panes are never perfectly flat or parallel`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, rmLit(totalEmissiveRadiance, emissive.r) * rmE, clamp(rmV.z, 0.0, 1.0)); if (floor(vMapUv.y * 8.0) < 0.5 && floor(vMapUv.x * 8.0) > 0.5 && floor(vMapUv.x * 8.0) < 4.5) totalEmissiveRadiance += mix(diffuseColor.rgb * 0.38, rmE * 0.22, rmO) * vec3(1.0, 0.95, 0.86) * step(0.3, rmG);   // shops keep the light on by day`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      material.specularColor = mix(material.specularColor, vec3(0.15), rmG);`); };
   const PAR = [0xf0efe9, 0xf0efe9, 0xe7e3d6, 0xc9b892, 0x7d4f37, 0x6f8a84, 0x9aa7b0, 0xb9b4a8, 0x7f93a6].map(C);
   // the same number decides about a window in the near model and in the far shader, so nothing changes when they swap
   const hsh = (a, f) => { let h = (Math.imul(a, 1664525) + Math.imul(f, 1013904223)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return h >>> 0; };

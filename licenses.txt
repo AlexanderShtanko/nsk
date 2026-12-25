@@ -24,11 +24,57 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 == Cars ==
-Prius body and wheel photos: osrf/car_demo, https://github.com/osrf/car_demo - Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
-Crossover: Autoware sample_vehicle_launch, https://github.com/autowarefoundation/sample_vehicle_launch - Apache License 2.0; markings removed
-Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache License 2.0; badges removed
-Hatchback: osrf/gazebo_models, Nathan Koenig, https://github.com/osrf/gazebo_models - CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
-Sedan: Webots TeslaModel3, Cyberbotics, https://github.com/cyberbotics/webots - CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; badges removed
+Each model is under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ and was CHANGED here: fewer polygons, one texture per car, badges and lettering removed, new colours, number plates added.
+hatch: "Modern Hatchback - Low Poly model", DanielZhabotinsky, https://sketchfab.com/3d-models/055ff8a21b8d4d279debca089e2fafcd
+logan: "Renault Logan 2004", goooddenis, https://sketchfab.com/3d-models/e4f9463f6e004b90bb977d12f6375b9c
+tucson: "2015 Hyundai Tucson", razor24, https://sketchfab.com/3d-models/7674a3bd168a451daf73fc0a33d39589
+cruze: "Chevrolet Cruze 2011", alexnazario63, https://sketchfab.com/3d-models/c532af3fb6c74b7bb4a85cec6cd48e33
+vaz07: "Old Car - VAZ 2107", prephonat, https://sketchfab.com/3d-models/91270dab9d1a47c7ba7ffaaf8c8b0beb
+niva: "Good Old Niva", Livagof, https://sketchfab.com/3d-models/93fc33be25e34b44b205c5b962d66e61
+nexia: "Daewoo - Nexia\Cielo", SevKa, https://sketchfab.com/3d-models/90006f59fd594d2b95f1469f651491f1
+cx5: "Mazda CX-5", tnnv, https://sketchfab.com/3d-models/0ca0354c7b2a41bbb84c835ff046e8e5
+vaz04: "VAZ-2104 FREE", SevKa, https://sketchfab.com/3d-models/ba563a31b4754a66a5f0e7f893145922
+uaz: "Uaz 452", egelsky, https://sketchfab.com/3d-models/4f45aa2e9180437b9687b3d567069ca9
+Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0; badges removed
+
+== Heads of the elderly (ppl/elder_*) ==
+Heads by skullvez, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. CHANGED here: blended with one another and aged (the grandmothers are such blends), fitted to the bodies, headwear and clothes added.
+"Old Man Clem", https://sketchfab.com/3d-models/a2a64ad5132e41ae9a531fcd116230c0
+"Old Man Jasper", https://sketchfab.com/3d-models/ee452cc4907a445a839f33f4fb26383e
+"Lisa", https://sketchfab.com/3d-models/7670d1c2742b4188a989f1b3205a628b
+"Ashley", https://sketchfab.com/3d-models/b38b6769eaee479998047431bccae14e
+"Kelly", https://sketchfab.com/3d-models/938d50fda06c46109d6877c85c6ec3d2
+
+== Furniture in the rooms behind the windows (rooms/*) ==
+The pictures were rendered for this project in Blender. Furniture models under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; scaled and arranged, not distributed as models:
+"Gas Stove", longtail, https://sketchfab.com/3d-models/056ccf898f9e49acb6e3e370deabf184
+"Bed", shedmon, https://sketchfab.com/3d-models/1ebf05f2b2ae4d3cbbaed318c625b237
+"Armchair Patricia", undereality, https://sketchfab.com/3d-models/31570071aa0c4901bc7a1841f1e51844
+"Antique wardrobe Free", darya-web, https://sketchfab.com/3d-models/39498c5ba771460cad3caf12b2ac2f92
+"Old Sofa", glezova, https://sketchfab.com/3d-models/3fe7ed15c42e48b8820792e8cef64f93
+"Refrigerator", shedmon, https://sketchfab.com/3d-models/64a8489527994fb498af1cca4a6fda9f
+"Office Chair Modern", thethieme, https://sketchfab.com/3d-models/675f34f7304e4d92812a41e9750539aa
+"Bed", Ankledot, https://sketchfab.com/3d-models/679c0f112f894623917b0599e9bb9d17
+"Antique wooden desk", LorenzoDrago, https://sketchfab.com/3d-models/67cc4558a0e74bb6be61a1af1eb13b66
+"Old Fridge", sergeilihandristov, https://sketchfab.com/3d-models/6b2862c241754f5d81690e8664e41091
+"Chandelier", MikhailKadilnikov, https://sketchfab.com/3d-models/7058eec02b434b9e8f3ffe3ec0f93083
+"Antique wooden bookcase - Game model", LorenzoDrago, https://sketchfab.com/3d-models/75aa9519195647d99cf1e2d4863dbe87
+"Sofa", Urpo, https://sketchfab.com/3d-models/80edec2de8c04a4fb335a48b550a2336
+"Bookshelf", idmental.id, https://sketchfab.com/3d-models/8df6adc634bd4004894a5e70565dc52a
+"Gas Stove", topfrank2013, https://sketchfab.com/3d-models/9a4b89d7ff5c482dae835df596fdcc2f
+"Antique Wardrobe", matejbiskup97, https://sketchfab.com/3d-models/9e194868da754d55afc876127dc8f74b
+"Simple Bunk Bed", Blender3D, https://sketchfab.com/3d-models/9fb7c54715dd41b98b3dc67b367cf81d
+"School Desk", barism09, https://sketchfab.com/3d-models/a74180ee97bb4917b24cd48580663b44
+"Armchair", Irina.Tuchna, https://sketchfab.com/3d-models/aa996d92464a4d2bb5d84377944f6227
+"Wooden Wardrobe", shedmon, https://sketchfab.com/3d-models/b9db1b526f86472c9cd2f6a925169fd2
+"Dining Table Glass", topfrank2013, https://sketchfab.com/3d-models/c41a27d7a1b24dc484bc603e1bc2d0ef
+"Sofa", GreenG, https://sketchfab.com/3d-models/c7a0c35f4f0b49f8b4fea273f9014001
+"Desk Asset", Ankledot, https://sketchfab.com/3d-models/ca972bf129344a73a3fe59a0eef78164
+"Lounger Armchair", knik211, https://sketchfab.com/3d-models/e9d9d87c32f144e2873765e66814f727
+"High-Poly Office Chair", kilicarslan, https://sketchfab.com/3d-models/fa2d5243f916407a93db7efcaae75e0d
+
+== Saloons and cabs of the public transport (salon/) ==
+Modelled for this project.
 
 == Animals (animals.js, zoo/) ==
 Dogs and the fox (husky, hound, mastiff, fox in zoo/animals.json; zoo/*.jpg): from 0 A.D., (c) Wildfire Games, http://www.wildfiregames.com/ , https://github.com/0ad/0ad
