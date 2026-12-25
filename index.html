@@ -468,9 +468,9 @@ function initFx(msaa) { try {
   composer.addPass(csPass);
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.6, 0.85); composer.addPass(bloom);
   { const m = bloom.materialHighPassFilter, f = m.fragmentShader, q = f.replace('void main() {', SOUND + 'void main() {').replace(/vec4 texel = texture2D\( ?tDiffuse, vUv ?\);/, '$& texel.rgb = sound(texel.rgb);'); if (!q.includes('texel.rgb = sound') || !q.includes('vec3 sound')) console.warn('bloom guard'); m.fragmentShader = q; }
-  grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime, uVig: { value: 0.4 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
+  grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime, uVig: { value: 0.42 }, uFilm: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: SOUND + 'uniform sampler2D tDiffuse; uniform float uTime, uVig; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); c.rgb = sound(c.rgb); vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 b4 = sound(texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb); c.rgb = clamp(c.rgb + (c.rgb - b4 * 0.25) * 0.28, c.rgb * 0.75, c.rgb * 1.3); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; c.rgb += (hh(vUv * 800.0 + fract(uTime) * 10.0) - 0.5) * 0.02 * max(c.r, max(c.g, c.b)); gl_FragColor = c; }' });
+    fragmentShader: SOUND + 'uniform sampler2D tDiffuse; uniform float uTime, uVig, uFilm; uniform vec3 uTint; varying vec2 vUv; float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); c.rgb = sound(c.rgb); vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 b4 = sound(texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb) + sound(texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb) + sound(texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb); c.rgb = clamp(c.rgb + (c.rgb - b4 * 0.25) * 0.28, c.rgb * 0.75, c.rgb * 1.3); vec2 q = vUv - 0.5; c.rgb *= (1.0 - uVig * dot(q, q) * 2.2) * uTint; float L = dot(c.rgb, vec3(0.25, 0.60, 0.15)); c.rgb *= mix(vec3(1.0), mix(vec3(0.98, 1.02, 1.13), vec3(1.07, 1.01, 0.925), smoothstep(0.015, 0.42, L)), uFilm);   /* film: lamp light goes warm, shadows go blue */ vec2 gp = floor(vUv * vec2(textureSize(tDiffuse, 0)) / 1.25) + floor(fract(uTime * 0.731) * 97.0) * vec2(17.0, 31.0); float gr = hh(gp * 0.0131) + hh(gp * 0.0173 + 4.7) - 1.0; c.rgb *= 1.0 + gr * uFilm * mix(0.16, 0.05, smoothstep(0.02, 0.5, L));   /* grain, stronger in the dark */ gl_FragColor = c; }' });
   composer.addPass(grade); composer.addPass(new OutputPass());
 } catch (e) { composer = null; csPass = null; fx = false; } }
 initFx(0);
@@ -621,18 +621,18 @@ const matProp = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 
 // the view distance (two neighbouring levels are cross-faded), every cell holds one jittered ice crystal with its own random facet normal, and a
 // crystal flashes only while its facet mirrors the light into the eye — so the field of sparks shifts and shimmers as the camera or the sun moves.
 const uSunDir = { value: new THREE.Vector3(0, 1, 0) };
-const GLINT_GLSL = `uniform vec3 uSunDir;
+const GLINT_GLSL = `uniform vec3 uSunDir; vec3 glL = vec3(0.0, 1.0, 0.0);   // glL: where the lamp light comes from
   vec3 gh3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
   vec3 glintLevel(vec2 p, float cell, float px, vec3 N, vec3 H, vec3 H2, float w2, float t){
     vec2 id = floor(p / cell); vec3 r = gh3(mod(id, 2048.0) + 0.37), r2 = gh3(mod(id, 2048.0) + 91.7);
-    float rad = clamp(px * 0.62, cell * 0.08, cell * 0.4), e = cell * 0.08 / rad, d = length(p - (id + 0.22 + 0.56 * r.xy) * cell);
+    float rad = clamp(px * 0.75, cell * 0.08, cell * 0.42), e = cell * 0.08 / rad, d = length(p - (id + 0.22 + 0.56 * r.xy) * cell);
     vec3 fn = normalize(N * (0.35 + 0.9 * r2.y) + vec3(r2.x * 2.0 - 1.0, 0.0, r2.z * 2.0 - 1.0) + 0.05 * sin(t * (1.0 + r.z * 2.0) + r.z * 60.0));
-    float a = pow(max(dot(fn, H), 0.0), 210.0) + w2 * pow(max(dot(fn, H2), 0.0), 220.0);
-    return mix(vec3(1.0), 0.35 + 1.5 * r, 0.6) * a * e * e * (1.0 - smoothstep(rad * 0.45, rad, d)); }
+    vec3 a = pow(max(dot(fn, H), 0.0), 170.0) + w2 * vec3(1.7, 1.12, 0.55) * pow(max(dot(fn, H2), 0.0), 70.0);
+    return mix(vec3(1.0), 0.35 + 1.5 * r, 0.5) * (0.35 + 2.4 * r2.y * r2.y * r2.y) * a * e * 1.5 * (1.0 - smoothstep(rad * 0.45, rad, d)); }
   vec3 snowGlints(vec3 wp, vec3 N, float lamp, float t){
     vec3 V = cameraPosition - vec3(0.0, uTer.y, 0.0) - wp; float d = length(V); if (d > 150.0) return vec3(0.0); V /= d;
-    vec2 fw = fwidth(wp.xz); float px = max(fw.x, fw.y) * 0.9, l = log2(max(d, 0.6)), l0 = floor(l), f = l - l0, c0 = 0.011 * exp2(l0);
-    vec3 H = normalize(V + uSunDir), H2 = normalize(V + vec3(0.0, 1.0, 0.0));
+    vec2 fw = fwidth(wp.xz); float px = max(fw.x, fw.y) * 0.9, l = log2(max(d, 0.6)), l0 = floor(l), f = l - l0, c0 = 0.0072 * exp2(l0);
+    vec3 H = normalize(V + uSunDir), H2 = normalize(V + glL);
     vec3 g = glintLevel(wp.xz, c0, px, N, H, H2, lamp, t) * (1.0 - f) + glintLevel(wp.xz + 7.31, c0 * 2.0, px, N, H, H2, lamp, t) * f;
     return g * (1.0 - smoothstep(90.0, 150.0, d)); }`;
 const snowGlint = (N, lamp) => `totalEmissiveRadiance += snowGlints(vWPos, ${N}, ${lamp}, uTime) * uSpark * 26.0;`;
@@ -644,7 +644,16 @@ const snowBumpTex = (() => { const N = 512, H = new Float32Array(N * N), D = new
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, w = W(u * 6, v * 6); let a = A(u * 5, v * 17 + w * 1.9); a = a * a * (3 - 2 * a); const m = M(u * 22, v * 22), f = F(u * 85, v * 85), pt = Q(u * 47, v * 47), h = 0.12 * a + 0.022 * R(u * 37 + w * 2.6, v * 10) + 0.06 * m * m * (3 - 2 * m) + 0.026 * f + 0.011 * Z(u * 230, v * 230) - 0.05 * Math.max(0, pt - 0.8) * 5; /* the last term: pits left by snow fallen from branches */ H[y * N + x] = h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
   const e = 2 * T / N; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = y * N + x, gx = (H[y * N + (x + 1) % N] - H[y * N + (x + N - 1) % N]) / e, gy = (H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]) / e; D[k * 4] = Math.max(0, Math.min(255, (gx / 1.6 + 0.5) * 255)); D[k * 4 + 1] = Math.max(0, Math.min(255, (gy / 1.6 + 0.5) * 255)); D[k * 4 + 2] = (H[k] - lo) / (hi - lo) * 255; D[k * 4 + 3] = 255; }
   const t = new THREE.DataTexture(D, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = isTouch ? 2 : 6; t.needsUpdate = true; once(t); return { value: t, amp: hi - lo }; })();
-const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0, snS = 1.0;
+// Snow under a street lamp. The top-down map of lamp light tells where the lamp stands (the light grows towards it) and how far off it is, so every grain,
+// dent and rim can be lit from its own side: warm where it faces the lamp, blue where it looks away - without a single extra lamp in the scene.
+const LAMPSNOW = `
+  float lmW = 0.0;   // how much lamp light there is here, after lampSnow
+  float lmB(vec2 p){ vec2 u = (p - uMaskC) / 176.0 + 0.5; return texture2D(uMask, u).b * step(abs(u.x - 0.5), 0.49) * step(abs(u.y - 0.5), 0.49); }
+  vec4 lampAt(vec2 p){ float b = lmB(p), e = 1.5; vec2 g = vec2(lmB(p + vec2(e, 0.0)) - lmB(p - vec2(e, 0.0)), lmB(p + vec2(0.0, e)) - lmB(p - vec2(0.0, e))); float l = length(g), q = b > 0.42 ? (0.95 - b) * 0.85 : 0.45 + (0.42 - b) * 1.31;
+    return vec4(normalize(vec3(g.x, 0.0, g.y) / max(l, 0.002) * smoothstep(0.0, 0.05, l) * (0.35 + q * 2.3) + vec3(0.0, 1.0, 0.0)), b); }
+  vec3 lampSnow(vec2 p, vec3 wn, vec3 alb){ if (uLampCol.r < 0.001) return vec3(0.0); vec4 L = lampAt(p); lmW = L.w; if (L.w < 0.004) return vec3(0.0); glL = L.xyz; float r = clamp(dot(wn, L.xyz) / max(L.y, 0.3), 0.0, 2.4);
+    return (uLampCol * vec3(1.06, 0.98, 0.86) * mix(r * r, r, 0.45) + vec3(0.10, 0.15, 0.30) * (1.0 - smoothstep(0.25, 1.0, r)) * uLampCol.r) * L.w * alb; }`;
+const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0, snS = 1.0; vec3 snW = vec3(0.0, 1.0, 0.0);
 #ifdef LOWQ
 #define SNB 1.7
 #define SNSTEP 3
@@ -664,12 +673,12 @@ const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0, s
 #else
     float nr = m * (1.0 - smoothstep(6.0, 18.0, d)); if (nr > 0.0) { mat2 r1 = mat2(0.788, 0.616, -0.616, 0.788), r2 = mat2(0.292, -0.956, 0.956, 0.292); vec2 wb = vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) * 0.5;   // turned and bent, so the grid of the tile never shows
       vec3 c = texture2D(tSB, (r1 * p + wb) * 0.23 + 0.17).xyz, e = texture2D(tSB, (r2 * p + wb) * 0.83).xyz; g += ((c.xy - 0.5) * r1 * 0.75 + (e.xy - 0.5) * r2 * 0.55 * (1.0 - smoothstep(3.0, 8.0, d))) * 1.6 * nr; cr = mix(1.0, 0.70 + 0.60 * smoothstep(0.25, 0.75, c.z * 0.65 + e.z * 0.35), nr);
-      float gr = 1.0 - smoothstep(1.2, 4.5, d); if (gr > 0.0) { vec3 k = texture2D(tSB, (r1 * p) * 3.7 + 0.61).xyz; g += (k.xy - 0.5) * r1 * 0.9 * gr * m; cr *= mix(1.0, 0.86 + 0.28 * k.z, gr); } }   // crumbs and flakes of the surface under one's feet
+      float gr = 1.0 - smoothstep(4.0, 11.0, d); if (gr > 0.0) { vec3 k = texture2D(tSB, (r1 * p) * 3.7 + 0.61).xyz, u = texture2D(tSB, (r2 * p + wb * 0.3) * 1.63 + 0.23).xyz; g += ((k.xy - 0.5) * r1 * 1.8 + (u.xy - 0.5) * r2 * 1.35) * gr * m; cr *= mix(1.0, (0.68 + 0.60 * k.z) * (0.76 + 0.46 * smoothstep(0.2, 0.8, u.z)), gr * m); } }   // crumbs and flakes of the surface under one's feet
 #endif
-    vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); nv = normalize((viewMatrix * vec4(normalize(wn - vec3(g.x, 0.0, g.y)), 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far) * cr; }`;
+    vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); wn = snW = normalize(wn - vec3(g.x, 0.0, g.y)); nv = normalize((viewMatrix * vec4(wn, 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far) * cr; }`;
 const snowGlow = k => `{ float ts = pow(max(dot(normalize(vWPos - cameraPosition + vec3(0.0, uTer.y, 0.0)), uSunDir), 0.0), 2.0), sk = ${k};
   reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA) * snS, sk);
-  vec3 sc = mix(vec3(0.60, 0.70, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(vec3(1.04, 0.99, 0.93) * dot(sc, vec3(0.3333)), sc, smoothstep(0.25, 0.85, uGlow)); reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
+  vec3 sc = mix(vec3(0.60, 0.70, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(mix(vec3(0.46, 0.57, 0.84), vec3(1.16, 1.05, 0.93), snA), sc, smoothstep(0.35, 0.85, uGlow)) * clamp(1.0 + dot(snW.xz, vec2(0.62, -0.78)) * mix(1.7, 0.7, uGlow), 0.5, 1.8);   // the sky is never evenly bright: one side of every grain and dent gets more of it reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
 #if NUM_DIR_LIGHTS > 0
   { float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.42, 0.68, 1.0) * 0.045 * uGlow * sk * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl)); }   // light that has travelled inside the snow comes out blue just past the edge of the sunlit side
 #endif
@@ -704,9 +713,12 @@ pbrMats.push(matHouse, matProp); lowMats.push(matHouse);
 // props, garages and industrial boxes: baked concrete detail projected along the dominant world axis
 matProp.onBeforeCompile = sh => { sh.uniforms.tDetA = { value: TX('panel_a.webp', true) };
   sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D tDetA;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D tDetA; float ppH = 0.0; float ppR(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); } float ppN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ppR(i), ppR(i + vec2(1.0, 0.0)), f.x), mix(ppR(i + vec2(0.0, 1.0)), ppR(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { vec3 wn = abs(normalize(cross(dFdx(vWPos), dFdy(vWPos)))); vec2 tu = wn.y > 0.6 ? vWPos.xz : (wn.x > wn.z ? vWPos.zy : vWPos.xy); float lum = dot(diffuseColor.rgb, vec3(0.333));
-      diffuseColor.rgb *= mix(vec3(1.0), texture2D(tDetA, tu * 0.3333).rgb * 1.5, 0.85 * (1.0 - smoothstep(0.7, 0.88, lum) * step(0.6, wn.y))); }`); };
+      diffuseColor.rgb *= mix(vec3(1.0), texture2D(tDetA, tu * 0.3333).rgb * 1.5, 0.85 * (1.0 - smoothstep(0.7, 0.88, lum) * step(0.6, wn.y)));
+      float pk = 1.0 - smoothstep(5.0, 14.0, length(vViewPosition)); if (pk > 0.0) { float g1 = ppN(tu * 190.0), g2 = ppN(tu * 62.0); diffuseColor.rgb *= 1.0 + pk * (0.28 * (g1 - 0.5) + 0.20 * (g2 - 0.5)); ppH = (g1 * 0.0006 + g2 * 0.0012) * pk;
+        float wd = smoothstep(0.55, 0.75, 1.0 - diffuseColor.b / max(diffuseColor.r, 0.01)) * (1.0 - smoothstep(0.10, 0.25, diffuseColor.r - diffuseColor.g * 2.4)); if (wd > 0.0) { float w1 = ppN(vec2(tu.x * 3.0, tu.y * 95.0 + ppN(tu * vec2(2.5, 9.0)) * 7.0)), w2 = ppN(vec2(tu.x * 9.0, tu.y * 420.0)); diffuseColor.rgb *= mix(1.0, (0.58 + 0.62 * w1) * (0.82 + 0.34 * w2), wd * pk); ppH += (w1 * 0.0012 + w2 * 0.0005) * wd * pk; } } }`)   // fibres of the wood
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (length(vViewPosition) < 14.0) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ppH) * r1 + dFdy(ppH) * r2)); }'); };
 const SV_R = 64, SV_S = 176, SV_N = 512, svU = { uMask: { value: null }, uMaskC: { value: new THREE.Vector2(1e6, 1e6) }, uSvCam: { value: new THREE.Vector2() }, uLampCol: { value: new THREE.Color(0, 0, 0) }, uIce: { value: 0 } };
 // The ice patches come from one small random map: the shader reads it as a texture and the walking physics reads the same numbers, so the
 // ground is slippery exactly where it looks icy.
@@ -719,22 +731,25 @@ function onIce(x, z) { if (0.6 * iceN(x * 0.16, z * 0.16) + 0.4 * iceN(x * 0.45 
   let n = nearestEdge(x, z, 4, _isPath); if (n && n.d < n.e.w / 2) return true; n = nearestEdge(x, z, 16, _isMain); return !!n && n.d > n.e.w / 2 + 0.3 && n.d < n.e.w / 2 + 2.5; }
 // Footways and pavements (the light vertex colours) get patches of trodden ice: dark, almost flat and very smooth, so the sky, the low sun and
 // the street lamps mirror in them; crumbs of snow lie on top and frost sparkles on the packed snow around.
-const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, depthWrite: false, metalness: 0 }), 'road', { scale: '0.1667', relief: '0.011', nStr: '(1.5 - 1.1 * sn) * (1.0 - 0.92 * ice)',
+const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, depthWrite: false, metalness: 0 }), 'road', { scale: '0.1667', relief: '0.011', nStr: '(1.05 - 0.85 * sn) * (1.0 - 0.92 * ice)',
   diffuse: 'float snL = dot(vColor.rgb, vec3(0.333)), sn = smoothstep(0.2, 0.55, snL); if (snL > 0.125 && snL < 0.45) sn = smoothstep(0.17, 0.30, snL + 0.20 * (vn(vWPos.xz * 0.9) - 0.5) + 0.12 * (vnw(vWPos.xz * 4.0) - 0.5)) * 0.9; float rn = vn(vWPos.xz*0.3)*0.6 + vn(vWPos.xz*0.95)*0.4; diffuseColor.rgb *= mix(gA.rgb * 3.4, vec3(0.86 + 0.2 * gA.r), sn) * (0.82 + 0.3 * rn) * (0.55 + 0.45 * gO.r);' + `
     float pedw = smoothstep(0.455, 0.5, dot(vColor.rgb, vec3(0.333))), ice = 0.0;
     if (pedw > 0.01) { float ic = 0.6 * iceN(vWPos.xz * 0.16) + 0.4 * iceN(vWPos.xz * 0.45 + 17.0) + 0.07 * (vnw(vWPos.xz * 1.7) - 0.5); ice = pedw * smoothstep(0.50, 0.58, ic);
-      ice *= 1.0 - 0.8 * smoothstep(0.60, 0.82, vnw(vWPos.xz * 2.7 + 3.0)) - 0.5 * smoothstep(0.5, 0.75, vnw(vWPos.xz * 9.0));          // snow crumbs and dusting left on the ice
+      ice *= 1.0 - 0.85 * smoothstep(0.52, 0.80, vnw(vWPos.xz * 2.7 + 3.0) + 0.34 * (vnw(vWPos.xz * 11.0) - 0.5) + 0.26 * (vnw(vWPos.xz * 37.0) - 0.5)) - 0.5 * smoothstep(0.5, 0.75, vnw(vWPos.xz * 9.0));          // snow crumbs and dusting left on the ice
       ice = clamp(ice, 0.0, 1.0); vec3 iceCol = mix(vec3(0.10, 0.125, 0.16), vec3(0.27, 0.32, 0.38), vnw(vWPos.xz * 1.3 + 9.0)) + 0.22 * smoothstep(0.74, 0.9, vnw(vec2(dot(vWPos.xz, vec2(0.6, 0.8)) * 34.0, dot(vWPos.xz, vec2(-0.8, 0.6)) * 2.2))); diffuseColor.rgb = mix(diffuseColor.rgb, iceCol, ice * 0.92); }`,
   rough: 'mix(mix(gO.g, 0.82, sn * 0.75), 0.05 + 0.2 * vnw(vWPos.xz * 6.0) * vnw(vWPos.xz * 1.1 + 4.0), ice)', light: snowGlow('(sn * (1.0 - ice))'),
   emissive: `
 #ifndef LOWQ
-    if (pedw > 0.01) totalEmissiveRadiance += snowGlints(vWPos, vec3(0.0, 1.0, 0.0), 0.0, uTime) * uSpark * 26.0 * pedw * (0.75 - 0.6 * ice);
+    { float pk = sn * (1.0 - ice); if (pk > 0.05 && gDist < 40.0) { snowBump(vWPos.xz, gDist, 0.5 * pk, normal); diffuseColor.rgb *= mix(1.0, 0.72 + 0.34 * snA, pk * (1.0 - smoothstep(8.0, 20.0, gDist))); }
+      if (uIce > 0.5) totalEmissiveRadiance += lampSnow(vWPos.xz, normalize((vec4(normal, 0.0) * viewMatrix).xyz + vec3(0.0, 0.9 - 0.7 * sn, 0.0)), diffuseColor.rgb) * (0.85 - 0.45 * ice); if (max(pedw, pk) * (1.0 - ice) > 0.02) totalEmissiveRadiance += snowGlints(vWPos, vec3(0.0, 1.0, 0.0), lmW * 1.8, uTime) * uSpark * 26.0 * max(pedw * 0.75, pk * 0.6) * (1.0 - 0.85 * ice); }
+#else
+    totalEmissiveRadiance += uLampCol * lmB(vWPos.xz) * diffuseColor.rgb * 0.7;
 #endif
     if (uIce > 0.5 && ice > 0.01) { vec2 muv = (vWPos.xz - uMaskC) / ${SV_S.toFixed(1)} + 0.5; float lb = texture2D(uMask, muv).b * step(abs(muv.x - 0.5), 0.49) * step(abs(muv.y - 0.5), 0.49);   // lamp light mirrored by the ice
-      totalEmissiveRadiance += uLampCol * lb * lb * ice * (0.25 + 0.6 * smoothstep(0.35, 0.95, vnw(vWPos.xz * 11.0))); }
+      totalEmissiveRadiance += uLampCol * lb * lb * ice * 0.55 * (0.25 + 0.6 * smoothstep(0.35, 0.95, vnw(vWPos.xz * 11.0))); }
     if (uIce > 0.5) { vec2 vd = vWPos.xz - cameraPosition.xz; float vl = length(vd), sh2 = max(ice, (1.0 - sn) * 0.30) * smoothstep(1.5, 4.0, vl) * (1.0 - smoothstep(24.0, 40.0, vl)); if (sh2 > 0.02) { float cy = clamp(cameraPosition.y, 1.0, 4.0), s0 = 0.0; vec2 wob = (vec2(vnw(vWPos.xz * 5.0), vnw(vWPos.zx * 5.0 + 7.0)) - 0.5) * 2.2;   // the lamp mirrored by the ground: look the light up where the mirrored ray meets a lamp head, over a range of heights, which draws the long streak
-      for (int i = 0; i < 4; i++) { vec2 q = (vWPos.xz + vd * (2.6 + float(i) * 1.5) / cy + wob - uMaskC) / ${SV_S.toFixed(1)} + 0.5; float b = texture2D(uMask, q).b * step(abs(q.x - 0.5), 0.49) * step(abs(q.y - 0.5), 0.49); s0 += b * b * b; } totalEmissiveRadiance += uLampCol * s0 * sh2 * (0.35 + 0.65 * vnw(vWPos.xz * vec2(9.0, 9.0))) * 0.85; } }` });
-{ const base = matRoad.onBeforeCompile; matRoad.onBeforeCompile = sh => { base(sh); Object.assign(sh.uniforms, svU); sh.fragmentShader = 'uniform sampler2D uMask, tIce; uniform vec2 uMaskC; uniform vec3 uLampCol; uniform float uIce; float iceN(vec2 p){ return texture2D(tIce, (p + 0.5) / 64.0).r; }\n' + sh.fragmentShader; }; }
+      for (int i = 0; i < 4; i++) { vec2 q = (vWPos.xz + vd * (2.6 + float(i) * 1.5) / cy + wob - uMaskC) / ${SV_S.toFixed(1)} + 0.5; float b = texture2D(uMask, q).b * step(abs(q.x - 0.5), 0.49) * step(abs(q.y - 0.5), 0.49); s0 += b * b * b; } totalEmissiveRadiance += uLampCol * s0 * sh2 * (0.35 + 0.65 * vnw(vWPos.xz * vec2(9.0, 9.0))) * 0.55; } }` });
+{ const base = matRoad.onBeforeCompile; matRoad.onBeforeCompile = sh => { base(sh); Object.assign(sh.uniforms, svU); sh.fragmentShader = 'uniform sampler2D uMask, tIce; uniform vec2 uMaskC; uniform vec3 uLampCol; uniform float uIce; float iceN(vec2 p){ return texture2D(tIce, (p + 0.5) / 64.0).r; }\n' + sh.fragmentShader.replace('void main() {', LAMPSNOW + 'void main() {'); }; }
 // Zebras and stop lines: worn paint in the grain of the asphalt, and packed snow over it (see traffic.js for what the vertex colours mean)
 const matZebra = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'road', { scale: '0.1667', relief: '0.011', nStr: '(1.4 - 0.9 * zS)',
   diffuse: `float zS = step(0.5, vColor.b), z1 = vn(vWPos.xz * 0.8 + 3.0), z2 = vnw(vWPos.xz * 2.6), z3 = vnw(vWPos.xz * 9.0), zr = clamp(vColor.r, 0.0, 1.0);
@@ -747,7 +762,8 @@ const matAO = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.
 const signMats = new Set(); let signEm = 1, envS = 1;
 const glowTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,235,190,1)'); gr.addColorStop(0.25, 'rgba(255,200,120,.55)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
 const matPool = new THREE.MeshBasicMaterial({ map: glowTex, color: 0xf4f6ff, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-matPool.defines = { FOG_ADD: 1 };
+matPool.defines = { FOG_ADD: 1 }; const matPoolB = matPool.clone();   // near by, snow and asphalt take the lamp light themselves, each grain from its own side (LAMPSNOW), so the flat spot of light only serves the distance and the bridges
+matPool.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= mix(0.15, 1.0, smoothstep(45.0, 80.0, vFogDepth));'); };
 const haloTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) { const t = i / 12; gr.addColorStop(t, `rgba(255,${230 - 60 * t | 0},${185 - 100 * t | 0},${(Math.exp(-t * 5.2) * (1 - t) * (1 - t * 0.3)).toFixed(4)})`); } g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
 const matGlow = new THREE.PointsMaterial({ map: haloTex, size: 4, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
 
@@ -960,8 +976,7 @@ const mkSnowVol = inner => { const mat = worldPBR(new THREE.MeshStandardMaterial
     diffuseColor.rgb *= 1.0 - 0.14 * smoothstep(0.05, 0.6, vSM.g);                                                                         // compacted trail
     diffuseColor.rgb *= mix(vec3(0.76, 0.84, 1.0), vec3(1.0), smoothstep(0.78, 0.995, vSN.y));                                             // steep sides read bluish, like light scattered inside snow`,
   rough: 'gO.g', light: snowGlow('1.0'),
-  emissive: `snowBump(vWPos.xz, gDist, (1.0 - 0.75 * smoothstep(0.03, 0.3, vSM.g + vSM.r)), normal); ${snowGlint('normalize(vSN)', 'vSM.b')}
-    totalEmissiveRadiance += uLampCol * vSM.b * diffuseColor.rgb;
+  emissive: `snowBump(vWPos.xz, gDist, (1.0 - 0.75 * smoothstep(0.03, 0.3, vSM.g + vSM.r)), normal); totalEmissiveRadiance += lampSnow(vWPos.xz, snW, diffuseColor.rgb) * mix(1.0, snA, 0.7); ${snowGlint('normalize(vSN)', 'vSM.b * 2.2')}
 #if NUM_DIR_LIGHTS > 0
     { vec3 svV = normalize(gCam - vWPos); float bl = pow(max(dot(-svV, uSunDir), 0.0), 2.0), sl = 1.0 - smoothstep(0.7, 1.0, normalize(vSN).y);   // light passing through the crests seen against the sun
       totalEmissiveRadiance += directionalLights[0].color * diffuseColor.rgb * vec3(0.78, 0.9, 1.0) * (0.03 + 0.22 * sl) * bl * 0.3; }
@@ -977,7 +992,7 @@ const mkSnowVol = inner => { const mat = worldPBR(new THREE.MeshStandardMaterial
         float a = svRipN(q), e = 0.12; vec2 g = vec2(svRipN(q + vec2(e, 0.0)) - a, svRipN(q + vec2(0.0, e)) - a) / e;
         return (w * 0.45 * g.x + n * 2.1 * g.y) * 0.02 * fade * smoothstep(0.42, 0.7, vn(p * 0.09 + 20.0)); }
 `;
-    sh.fragmentShader = 'uniform vec3 uLampCol; uniform vec2 uSvCam; varying vec3 vSN; varying vec3 vSM;\n' + sh.fragmentShader.replace('void main() {', svRipG + 'void main() {').replace('vec2 gUv = vWPos.xz', `{ float svd = distance(vWPos.xz, uSvCam); if (svd ${inner ? '> ' + (SV_IN - 0.4).toFixed(1) : '< ' + (SV_IN - 1.2).toFixed(1)}) discard; }\n vec2 gUv = vWPos.xz`)
+    sh.fragmentShader = 'uniform sampler2D uMask; uniform vec2 uMaskC; uniform vec3 uLampCol; uniform vec2 uSvCam; varying vec3 vSN; varying vec3 vSM;\n' + sh.fragmentShader.replace('void main() {', LAMPSNOW + svRipG + 'void main() {').replace('vec2 gUv = vWPos.xz', `{ float svd = distance(vWPos.xz, uSvCam); if (svd ${inner ? '> ' + (SV_IN - 0.4).toFixed(1) : '< ' + (SV_IN - 1.2).toFixed(1)}) discard; }\n vec2 gUv = vWPos.xz`)
       .replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vSN) + vec3(gN.x, 0.0, gN.y) * 0.75 - vec3(1.0, 0.0, 1.0) * svRip(vWPos.xz).xxy * (1.0 - smoothstep(0.03, 0.3, vSM.g + vSM.r)) * (1.0 - smoothstep(25.0, 50.0, gDist))), 0.0)'); };
   mat.customProgramCacheKey = () => 'snowvol' + (inner ? 1 : 0); return mat; };
 const matSnowVol = mkSnowVol(false), matSnowIn = mkSnowVol(true);
@@ -1017,7 +1032,7 @@ function svTrack(x0, z0, x1, z1, w, col) {   // trample the snow along a segment
 function updateSnowVol() { if (!snowVol) return; snowVol.visible = svOn && !player.metro; svU.uIce.value = snowVol.visible ? 1 : 0; if (snowIn) { snowIn.visible = snowVol.visible; snowIn.position.set(Math.round(camera.position.x / svInStep) * svInStep, 0, Math.round(camera.position.z / svInStep) * svInStep); } uSvHole.value = snowVol.visible && camera.position.y < 30 ? SV_R - 6 : 0; if (!snowVol.visible) { svU.uSvCam.value.set(1e6, 1e6); return; }
   const cell = SV_R * 2 / svSeg, cx = camera.position.x, cz = camera.position.z; snowVol.position.set(Math.round(cx / cell) * cell, 0, Math.round(cz / cell) * cell); svU.uSvCam.value.set(cx, cz);
   const c = svU.uMaskC.value, now = performance.now(); if (Math.abs(cx - c.x) > 20 || Math.abs(cz - c.y) > 20 || now - svAt > 5000) svRedraw(cx, cz); else if (svDirty && (frame & 7) === 0) { svU.uMask.value.needsUpdate = true; svDirty = false; }
-  svU.uLampCol.value.setRGB(1.0, 0.66, 0.36).multiplyScalar(glowOn ? 0.62 : 0); }
+  svU.uLampCol.value.setRGB(1.0, 0.70, 0.43).multiplyScalar(glowOn ? 0.9 : 0); }
 {
   const matW = new THREE.MeshStandardMaterial({ color: 0xa4bfd6, depthWrite: false }); matW.defines = { ...matW.defines, TER_OFF: 1 };   // every body of water is level
   for (const w of D.water) {
@@ -1138,12 +1153,12 @@ const matBank = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, me
     { float rs = smoothstep(0.02, 0.28, bm.r) * bmI, cr = rs * (0.3 + 0.7 * vnw(vWPos.xz * 3.1 + vWPos.y * 6.0)), sp = smoothstep(0.62, 0.9, vnw(vWPos.xz * 47.0 + vWPos.y * vec2(41.0, -37.0))) * vnw(vWPos.xz * 2.7) * (1.0 - smoothstep(5.0, 14.0, gDist)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.55, 0.52), cr * 0.75); diffuseColor.rgb *= 1.0 - 0.45 * sp * rs; }   // grit and salt in the bank beside a road
     diffuseColor.rgb *= mix(vec3(0.80, 0.86, 1.0), vec3(1.0), smoothstep(0.75, 0.99, vBN.y));`,
   rough: 'gO.g', light: snowGlow('0.8'),
-  emissive: snowGlint('vBN', 'bankL') + ' totalEmissiveRadiance += uLampCol * bankL * diffuseColor.rgb;' });
+  emissive: 'totalEmissiveRadiance += lampSnow(vWPos.xz, snW, diffuseColor.rgb) * mix(1.0, snA * snB, 0.7);' + snowGlint('vBN', 'bankL * 2.2') });
 { const base = matBank.onBeforeCompile; matBank.onBeforeCompile = sh => { base(sh); Object.assign(sh.uniforms, svU);
     sh.vertexShader = 'varying vec3 vBN;\n' + NOISE + '\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vBN = normalize(mat3(modelMatrix) * objectNormal); if (vBN.y < 0.0) vBN = -vBN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 bw = (modelMatrix * vec4(position, 1.0)).xz; float bk = smoothstep(0.14, 0.34, position.y); transformed.y *= mix(1.0, 0.42 + 0.52 * vn(bw * 0.23) + 0.42 * vnw(bw * 0.8), bk); transformed.xz += ((vec2(vn(bw * 0.27 + 7.0), vn(bw * 0.27 + 31.0)) - 0.5) * 1.1 + (vec2(vnw(bw * 1.3 + 3.0), vnw(bw * 1.3 + 13.0)) - 0.5) * 0.35) * bk; }');
-    sh.fragmentShader = 'varying vec3 vBN; float snB = 1.0, bankL = 0.0; uniform sampler2D uMask; uniform vec2 uMaskC; uniform vec3 uLampCol;\n' + sh.fragmentShader.replace('void main() {', 'float bkN(vec2 p) { float a = vnw(p * 1.35), b = vnw(p * 3.4 + 5.0), c = vnw(p * 8.5 + 9.0); return a * a * 0.9 + b * b * 0.42 + c * 0.13; }\nvoid main() {').replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vBN) + vec3(gN.x, 0.0, gN.y) * 0.9), 0.0)').replace("snowGlints(vWPos, vBN,", "snowGlints(vWPos, normalize(vBN),")
+    sh.fragmentShader = 'varying vec3 vBN; float snB = 1.0, bankL = 0.0; uniform sampler2D uMask; uniform vec2 uMaskC; uniform vec3 uLampCol;\n' + sh.fragmentShader.replace('void main() {', LAMPSNOW + 'float bkN(vec2 p) { float a = vnw(p * 1.35), b = vnw(p * 3.4 + 5.0), c = vnw(p * 8.5 + 9.0); return a * a * 0.9 + b * b * 0.42 + c * 0.13; }\nvoid main() {').replace('vec4(gN.x, gN.z, gN.y, 0.0)', 'vec4(normalize(normalize(vBN) + vec3(gN.x, 0.0, gN.y) * 0.9), 0.0)').replace("snowGlints(vWPos, vBN,", "snowGlints(vWPos, normalize(vBN),")
       .replace('#include <emissivemap_fragment>', '#ifdef LOWQ\n normal = normalize((viewMatrix * vec4(slN(normalize(normalize(vBN) + vec3(0.0, 1.1, 0.0)), vWPos.xz), 0.0)).xyz);\n#endif\n { float cd = 1.0 - smoothstep(35.0, 70.0, gDist); if (cd > 0.0) { vec2 bp = vWPos.xz + vWPos.y * vec2(0.3, -0.35); float n0 = bkN(bp), ex = 0.07; vec2 bg = vec2(bkN(bp + vec2(ex, 0.0)) - n0, bkN(bp + vec2(0.0, ex)) - n0) / ex;   // thrown up by a plough: clods and lumps\n        vec3 bn = normalize((vec4(normal, 0.0) * viewMatrix).xyz); normal = normalize((viewMatrix * vec4(normalize(bn - vec3(bg.x, 0.0, bg.y) * 0.17 * cd), 0.0)).xyz); snB = mix(1.0, 0.74 + 0.36 * smoothstep(0.3, 1.1, n0), cd); } }\n snowBump(vWPos.xz + vWPos.y * vec2(0.3, -0.35), gDist, 0.8, normal); snS *= snB;\n#include <emissivemap_fragment>'); }; }
 function offsetPts(pts, off) {
   const n = pts.length / 2, o = new Float32Array(pts.length);
@@ -1490,11 +1505,11 @@ function winterDirt(m, lamp) { m.onBeforeCompile = sh => { // salt and slush fil
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLp; varying vec3 vLn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = position; vLn = normal;');
   let f = sh.fragmentShader.replace('#include <common>', '#include <common>' + DIRT_FN + (lamp ? '\nuniform vec2 uLamp;\n#ifdef OPEN\nuniform vec2 uDr[3], uDv;\n#endif' : ''))
     .replace('#include <color_fragment>', (lamp ? '' : '#include <color_fragment>\n') + `vec2 dq = abs(vLn.x) > 0.6 ? vLp.zy : abs(vLn.z) > 0.6 ? vLp.xy : vLp.xz;
-float dn = dns(dq * vec2(3.0, 5.0)) * 0.55 + dns(dq * vec2(11.0, 17.0)) * 0.3 + dns(dq * vec2(60.0, 50.0)) * 0.15;
+float dn = dns(dq * vec2(3.0, 5.0)) * 0.55 + dns(dq * vec2(11.0, 17.0)) * 0.3 + dns(dq * vec2(60.0, 50.0)) * 0.15, dg = dns(dq * vec2(330.0, 290.0)); dn += (dg - 0.5) * 0.22;
 float dirt = smoothstep(1.12, 0.14, vLp.y + (dn - 0.5) * 0.62) * (0.56 + 0.5 * dn);
 if (vLn.z < -0.5) dirt = max(dirt, smoothstep(1.35, 0.35, vLp.y + (dn - 0.5) * 0.5) * 0.55);
 ${lamp ? 'if (vMapUv.y > 0.8) dirt = 0.2 + 0.25 * dn;' : ''}
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.141, 0.132) * (0.55 + 0.9 * dn), min(dirt, 1.0) * 0.8);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.141, 0.132) * (0.50 + 0.9 * dn + 0.35 * (dg - 0.5)), min(dirt, 1.0) * 0.8);
 float sdust = ${lamp ? '(vMapUv.y > 0.8 ? 0.0 : 1.0) * ' : ''}smoothstep(0.86, 0.99, vLn.y) * smoothstep(0.5, 0.9, vLp.y) * smoothstep(0.38, 0.75, dn) * 0.6;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), sdust);`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.93, max(dirt, sdust));');
@@ -1542,15 +1557,43 @@ function carRoll(g, ds) { const U = g.userData; U.wr = (U.wr + ds / U.V.e.r) % 6
 const CARW = [[0, 0.13], [1, 0.28], [2, 0.42], [3, 0.55], [11, 0.68], [8, 0.77], [9, 0.83], [10, 0.89], [12, 0.93], [13, 0.96], [4, 1]], carPick = () => { const q = Math.random(); return CARW.find(c => q < c[1])[0]; };
 // pedestrians (ppl/*): photo-scanned heads and legs from Microsoft Rocketbox (MIT) in winter clothes modelled over them; motion capture baked to 32 walk poses + 8 standing/sitting ones
 const PEDN = ['male_adult_02', 'female_adult_01', 'male_adult_07', 'female_adult_14', 'male_adult_05', 'business_female_02', 'male_adult_17', 'female_adult_04', 'male_adult_13', 'female_adult_07', 'male_adult_10', 'female_adult_15', 'male_adult_03', 'female_child_01', 'male_child_01'], PEDO = ['elder_female_1', 'elder_female_2', 'elder_female_3', 'elder_male_1', 'elder_male_2'];   // PEDO: grandmothers and grandfathers, heads by skullvez (CC BY)
-// people seen from near: weave of the cloth, fuzz against the light, snow on hats and shoulders, warm skin. The tint tells cloth (coloured) from skin (left white)
-const uDust = { value: 0 }, CLOTH_F = `float pdH(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-  float pdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pdH(i), pdH(i + vec2(1.0, 0.0)), f.x), mix(pdH(i + vec2(0.0, 1.0)), pdH(i + vec2(1.0, 1.0)), f.x), f.y); }`,
-CLOTH_C = `float pdSkin = smoothstep(0.96, 0.995, min(vColor.r, min(vColor.g, vColor.b))), pdNear = 1.0 - smoothstep(2.0, 7.0, vViewPosition.z); vec2 pdP = vec2(0.0); float pdW = 0.0;
-  if (pdNear > 0.0) { vec2 u = vMapUv * 620.0; float aa = 1.0 - smoothstep(0.35, 1.1, max(fwidth(u.x), fwidth(u.y))); pdW = aa * pdNear * (1.0 - pdSkin); if (pdW > 0.001) { float tw = sin((u.x + u.y) * 3.1416) * 0.5 + 0.5; pdP = vec2(cos((u.x + u.y) * 3.1416)); diffuseColor.rgb *= 1.0 + pdW * (0.12 * (tw - 0.5) + 0.20 * (pdN(u * 1.7) - 0.5)); }
-    diffuseColor.rgb *= 1.0 + pdNear * 0.16 * (pdN(vMapUv * 90.0) - 0.5) * (1.0 - pdSkin); roughnessFactor = mix(roughnessFactor, 0.52, pdSkin * pdNear * 0.8); }`,
-CLOTH_N = `if (pdW > 0.001) normal = normalize(normal + 0.16 * pdW * vec3(pdP, 0.0));
-  { float upW = inverseTransformDirection(normal, viewMatrix).y, sd = uDust * smoothstep(0.50, 0.86, upW + 0.30 * (pdN(vMapUv * 60.0) - 0.5) + 0.22 * (pdN(vMapUv * 230.0) - 0.5)) * (1.0 - pdSkin); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), sd * 0.85); roughnessFactor = mix(roughnessFactor, 0.95, sd); }`,
-CLOTH_L = `{ float ndv = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), rm = pow(1.0 - ndv, 3.0); vec3 lt = outgoingLight / max(diffuseColor.rgb, vec3(0.03)); outgoingLight += min(lt, vec3(2.0)) * (diffuseColor.rgb * 0.5 + 0.03) * rm * 0.55 * (1.0 - pdSkin); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.10, 0.97, 0.93) + vec3(0.012, 0.003, 0.0) * lt * (1.0 - ndv), pdSkin * pdNear); }`;
+// people seen from near. Every part of the clothes knows what it is made of (vFab, from the tint group of the vertex: 0 coat, 1 hat, 2 scarf, 3 fur, 4 boots, 5 gloves,
+// 6 trousers, 7 skin; uCoat: 0 nylon - down jackets and parkas, 1 woollen cloth) and gets its own relief, gloss and nap. The patterns are laid out in metres on the body at
+// rest: along and around the sleeve on the arms, up and around on the rest, so that rows of knitting go round the head and creases run across a sleeve.
+const uDust = { value: 0 }, FABW = new Set(['elder_female_1', 'elder_female_3', 'elder_male_1', 'female_adult_14', 'female_adult_15', 'male_adult_03']);
+const CLOTH_V = '#include <begin_vertex>\n vBp = position; vBn = normal; vFab = fab;', CLOTH_F = `varying vec3 vBp, vBn; varying float vFab; uniform float uCoat; float pdH(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float pdN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pdH(i), pdH(i + vec2(1.0, 0.0)), f.x), mix(pdH(i + vec2(0.0, 1.0)), pdH(i + vec2(1.0, 1.0)), f.x), f.y); }
+  vec2 pdQ(){ vec3 p = vBp; float ax = abs(p.x); if (ax > 0.215 && p.y > 0.85) { vec2 q = vec2(ax - 0.21, p.y - 1.43); return vec2(abs(vBn.z) > 0.6 ? dot(q, vec2(0.7071)) : p.z, dot(q, vec2(-0.7071, 0.7071))); } return vec2(abs(vBn.x) > abs(vBn.z) ? p.z : p.x, p.y); }
+  // one yarn of stocking stitch: columns of little V, x across, y along
+  float pdKnit(vec2 u){ float c = fract(u.x) - 0.5, v = u.y + abs(c) * 1.5, yarn = abs(fract(v) - 0.5) * 2.0; return (1.0 - yarn * yarn) * (1.0 - smoothstep(0.34, 0.5, abs(c))) * (1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.07, abs(c)))); }
+  vec3 pdBump(vec3 N, float h){ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, N), r2 = cross(N, sx); float dt = dot(sx, r1) * (gl_FrontFacing ? 1.0 : -1.0); vec3 g = sign(dt) * (dFdx(h) * r1 + dFdy(h) * r2); return normalize(abs(dt) * N - g); }`,
+CLOTH_C = `float pdF = floor(vFab + 0.5), pdSkin = pdF > 6.5 ? 1.0 : 0.0, pdD = length(vViewPosition), pdNear = 1.0 - smoothstep(4.0, 11.0, pdD), pdHt = 0.0, pdFuzz = 0.0, pdSheen = 0.0; vec2 pdU = pdQ(), pdS = vec2(vBp.x + vBp.z * 0.83, vBp.y + 0.37 * (vBp.z - vBp.x));   // pdS: runs on over the whole body without a seam, for creases
+  { float px = max(length(dFdx(vBp)), length(dFdy(vBp)));   // size of a pixel on the cloth: a pattern goes out before it gets finer than that
+    if (pdNear > 0.0) {
+      if (pdSkin > 0.5) roughnessFactor = mix(roughnessFactor, 0.52, pdNear * 0.8);
+      else if (pdF < 0.5 && uCoat < 0.5) {   // nylon: a net of fine threads, soft crumples between the seams, gloss
+        float a = 1.0 - smoothstep(0.0012, 0.0035, px), c1 = pdN(pdS * vec2(31.0, 13.0) + 3.1), c2 = pdN(pdS * vec2(77.0, 41.0) + vec2(c1 * 2.0, 7.0)); pdHt = (c1 * 0.0042 + c2 * 0.0013) * pdNear; vec2 g = abs(fract(pdU * 260.0) - 0.5); float net = smoothstep(0.36, 0.5, max(g.x, g.y)) * a; pdHt += net * 0.00012;
+        diffuseColor.rgb *= (0.90 + 0.20 * c1) * (1.0 + 0.16 * (net - 0.2) * a); roughnessFactor = 0.40 + 0.16 * c2; pdSheen = 1.0; pdFuzz = 0.16; }
+      else if (pdF < 0.5 || pdF < 1.5 && uCoat > 1.5) {   // milled wool (and the woollen kerchief): a felt of fibres in several shades with a light nap
+        float a = 1.0 - smoothstep(0.0010, 0.0040, px), n1 = pdN(pdU * 260.0), n2 = pdN(vec2(pdU.x + pdU.y, pdU.y - pdU.x) * vec2(900.0, 260.0)), n3 = pdN(pdS * 38.0); pdHt = (n1 * 0.00045 + n2 * 0.0002) * a + n3 * 0.0012 * pdNear;
+        diffuseColor.rgb *= 1.0 + (0.42 * (n1 - 0.5) + 0.34 * (n2 - 0.5)) * a + 0.16 * (n3 - 0.5); diffuseColor.rgb += vec3(0.030, 0.029, 0.028) * smoothstep(0.80, 0.97, n2) * a; roughnessFactor = 0.96; pdFuzz = 0.75; }
+      else if (pdF < 2.5 || pdF > 4.5 && pdF < 5.5) {   // knitting: hat, scarf, mittens
+        float k = pdF > 4.5 ? 210.0 : pdF > 1.5 ? 105.0 : 135.0, a = 1.0 - smoothstep(0.22, 0.60, px * k), st = pdKnit(pdU * vec2(k, k * 1.25)), n = pdN(pdU * vec2(640.0, 820.0)), n3 = pdN(pdS * 60.0); pdHt = st * 0.22 / k * a + n * 0.00022 * (1.0 - smoothstep(0.0008, 0.0024, px));
+        diffuseColor.rgb *= mix(1.0, 0.56 + 0.62 * st, a) * (1.0 + 0.30 * (n - 0.5) * a + 0.14 * (n3 - 0.5)); roughnessFactor = 1.0; pdFuzz = 1.0; }
+      else if (pdF < 3.5) {   // fur: tufts of hair hanging down
+        float a = 1.0 - smoothstep(0.0012, 0.0050, px), w = pdN(pdS * vec2(28.0, 17.0)), h1 = pdN(vec2(pdS.x * 420.0 + w * 9.0, pdU.y * 46.0)), h2 = pdN(vec2(pdS.x * 160.0 + w * 6.0, pdU.y * 30.0 + 4.0)); pdHt = (h2 * 0.0030 + h1 * 0.0009) * a; diffuseColor.rgb *= mix(1.0, 0.45 + 0.75 * h2 + 0.40 * h1, a); roughnessFactor = 0.85; pdFuzz = 1.5; }
+      else if (pdF < 4.5) { float c1 = pdN(pdS * 60.0), c2 = pdN(pdS * 240.0); pdHt = (c1 * 0.0010 + c2 * 0.00025) * pdNear; roughnessFactor = 0.36 + 0.3 * c1; diffuseColor.rgb *= 0.85 + 0.3 * c1; pdSheen = 0.6; }   // leather
+      else { float a = 1.0 - smoothstep(0.0008, 0.0022, px), tw = sin((pdU.x + pdU.y) * 2600.0) * 0.5 + 0.5, n = pdN(pdU * vec2(700.0, 90.0)), c1 = pdN(pdS * vec2(26.0, 17.0)); pdHt = tw * 0.00016 * a + c1 * 0.0022 * pdNear; diffuseColor.rgb *= 1.0 + a * (0.20 * (tw - 0.5) + 0.26 * (n - 0.5)); roughnessFactor = 0.92; pdFuzz = 0.35; }   // twill of the trousers
+    } }`,
+CLOTH_N = `if (pdNear > 0.0 && pdSkin < 0.5) normal = pdBump(normal, pdHt);
+
+#ifndef TER_OFF   /* no snow on the sleeves of the driver */
+  if (uDust > 0.001 && pdSkin < 0.5) { float upW = inverseTransformDirection(normalize(mix(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), normal, 0.45)), viewMatrix).y, n1 = pdN(vBp.xz * 34.0 + vBp.y * 21.0), n2 = pdN(vBp.xz * 260.0 + vBp.y * 170.0), sd = uDust * (pdF > 3.5 && pdF < 4.5 ? 0.28 : 1.0) * smoothstep(0.60, 0.92, upW + 0.42 * (n1 - 0.5) + 0.26 * (n2 - 0.5) * pdNear); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90) * (0.8 + 0.3 * n2), sd * 0.86); roughnessFactor = mix(roughnessFactor, 0.95, sd); normal = pdBump(normal, sd * (0.004 + 0.003 * n2) * pdNear); pdFuzz *= 1.0 - sd; }
+#endif
+`,
+CLOTH_L = `{ float ndv = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), rm = pow(1.0 - ndv, 3.0); vec3 lt = outgoingLight / max(diffuseColor.rgb, vec3(0.03)); 
+    float fz = pdFuzz * (0.45 + 1.1 * pdN(pdU * vec2(520.0, 610.0)) * pdNear); outgoingLight += min(lt, vec3(2.0)) * (diffuseColor.rgb * 0.8 + 0.035) * (pow(1.0 - ndv, 2.2) * fz * 0.9 + rm * 0.35) * (1.0 - pdSkin);   // nap: hairs standing off the cloth catch the light along the edge
+    outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.05, 0.99, 0.96) + vec3(0.012, 0.003, 0.0) * lt * (1.0 - ndv), pdSkin * pdNear); }`;
 const lin = (r, g, b) => new THREE.Color(r * 1.3, g * 1.3, b * 1.3), PTINT = [
   [[0.06, 0.08, 0.14], [0.27, 0.035, 0.045], [0.08, 0.115, 0.08], [0.03, 0.03, 0.036], [0.4, 0.335, 0.25], [0.15, 0.06, 0.13], [0.12, 0.13, 0.15], [0.05, 0.14, 0.2], [0.17, 0.1, 0.055]],
   [[0.07, 0.07, 0.085], [0.27, 0.04, 0.04], [0.52, 0.5, 0.47], [0.07, 0.12, 0.25], [0.32, 0.26, 0.19]], [[0.45, 0.09, 0.08], [0.55, 0.53, 0.5], [0.09, 0.16, 0.34], [0.42, 0.29, 0.09], [0.16, 0.17, 0.18]],
@@ -1561,8 +1604,8 @@ const OLDT = [   // coat, kerchief or hat, scarf, fur, gloves
 const PED_ST = [32, 33, 35, 32, 33, 34], PED_NF = 32, PBS = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.25), pedMatN = [];
 const PCHA = await Promise.all([...PEDN, ...PEDO].map(async n => { const e = await (await fetch('./ppl/' + n + '.json')).json(), B = unpack(e.data, e.z), base = {};
   for (const l of ['H', 'L']) { const q = e[l], g = new THREE.BufferGeometry(), P = new Int16Array(B, q.p, q.v * 3), N = new Int8Array(B, q.n, q.v * 4), a = new Float32Array(q.v * 3), nn = new Float32Array(q.v * 3); for (let i = 0; i < q.v; i++) for (let j = 0; j < 3; j++) { a[i * 3 + j] = P[i * 3 + j] * 2 / 32767; nn[i * 3 + j] = N[i * 4 + j] / 127; }
-    g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, q.u, q.v * 2), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, q.b, q.v * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, q.w, q.v * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(B, q.x, q.i), 1)); g.boundingSphere = PBS; base[l] = { g, N, v: q.v }; }
-  const M = new Float32Array(B, e.m, e.np * 22 * 12), map = assetTex('./ppl/' + n + '_a.webp', true, '#8a8078'), nm = assetTex('./ppl/' + n + '_n.jpg', false, '#8080ff'), mat = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.82, metalness: 0 }); mat.userData.nm = nm; mat.onBeforeCompile = sh => { sh.uniforms.uAmb = AMB; sh.uniforms.uDust = uDust; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAmb; uniform float uDust;\n' + CLOTH_F).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + CLOTH_C).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_N).replace('#include <lights_fragment_begin>', 'totalEmissiveRadiance += diffuseColor.rgb * uAmb;\n#include <lights_fragment_begin>').replace('#include <opaque_fragment>', CLOTH_L + '\n#include <opaque_fragment>'); }; pedMatN.push(mat); pbrMats.push(mat);
+    g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); { const f = new Uint8Array(q.v); for (let i = 0; i < q.v; i++) f[i] = N[i * 4 + 3]; g.setAttribute('fab', new THREE.BufferAttribute(f, 1)); } g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, q.u, q.v * 2), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B, q.b, q.v * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B, q.w, q.v * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(B, q.x, q.i), 1)); g.boundingSphere = PBS; base[l] = { g, N, v: q.v }; }
+  const M = new Float32Array(B, e.m, e.np * 22 * 12), map = assetTex('./ppl/' + n + '_a.webp', true, '#8a8078'), nm = assetTex('./ppl/' + n + '_n.jpg', false, '#8080ff'), mat = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.82, metalness: 0 }); mat.userData.nm = nm; mat.onBeforeCompile = sh => { sh.uniforms.uAmb = AMB; sh.uniforms.uDust = uDust; sh.uniforms.uCoat = { value: n === 'elder_female_1' ? 2 : FABW.has(n) ? 1 : 0 }; sh.vertexShader = 'attribute float fab; varying vec3 vBp, vBn; varying float vFab;\n' + sh.vertexShader.replace('#include <begin_vertex>', CLOTH_V); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAmb; uniform float uDust;\n' + CLOTH_F).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + CLOTH_C).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + CLOTH_N).replace('#include <lights_fragment_begin>', 'totalEmissiveRadiance += diffuseColor.rgb * uAmb;\n#include <lights_fragment_begin>').replace('#include <opaque_fragment>', CLOTH_L + '\n#include <opaque_fragment>'); }; pedMatN.push(mat); pbrMats.push(mat);
   // one ready-made skeleton per pose, shared by everybody with this body
   const sk = Array.from({ length: e.np }, (_, p) => { const bm = new Float32Array(12 * 12 * 4); for (let b = 0; b < 22; b++) for (let c = 0; c < 4; c++) { for (let q = 0; q < 3; q++) bm[b * 16 + c * 4 + q] = M[(p * 22 + b) * 12 + q * 4 + c]; bm[b * 16 + c * 4 + 3] = c === 3 ? 1 : 0; }
     const t = new THREE.DataTexture(bm, 12, 12, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return { bones: [], boneMatrices: bm, boneTexture: t, update() {}, dispose() {} }; });
@@ -2036,24 +2079,36 @@ function updateWind(dt) { driftBuild(); const W = weather, storm = W === 2; if (
   let env = 0; const e = WND.e; if (e) { const t = time - e.t; env = t < e.up ? t / e.up : t < e.up + e.hold ? 1 : 1 - (t - e.up - e.hold) / e.dn; if (t > e.up + e.hold + e.dn) { env = 0; WND.e = null; WND.next = time + (storm ? 4 + Math.random() * 6 : 10 + Math.random() * 18); } env = env * env * (3 - 2 * env) * e.a; if (env > 0.45 && !e.shed) { e.shed = true; if (!player.metro) shedTrees(); } }
   const fl = 1 + 0.13 * Math.sin(time * 4.3) + 0.09 * Math.sin(time * 7.9 + 1); let g = (storm ? 0.42 + 0.1 * Math.sin(time * 0.6) : 0.07 + 0.05 * Math.sin(time * 0.37)) + env * fl * (storm ? 0.5 : W === 0 ? 0.5 : 0.66); g = Math.max(0, Math.min(1.25, g)); WND.g = g; WND.spd = (storm ? 2.5 : 0.8) + g * 7.5; wfUpdate();
   { const l = windAt(player.x, player.z), k = Math.min(1, dt * 1.4), q = WND.l; q[0] += (l[0] - q[0]) * k; q[1] += (l[1] - q[1]) * k; q[2] += (l[2] - q[2]) * k; const m = Math.hypot(q[0], q[1]) || 1; uWLoc.value.set(q[0] / m, q[1] / m, g * q[2], WND.spd * q[2]); } uWind.value.z = g; uWind.value.w = WND.spd; uWOff.value += WND.spd * 0.85 * dt;
-  uSnowK.value.set(...(storm ? [1.0, 0.95] : [[0.95, 1.0], [1.0, 1.0], qual ? [0.72, 0.95] : [0.50, 0.92]][mode]));
+  uSnowK.value.set(...(storm ? [1.0, 0.95] : [[1.05, 0.88], [2.3, 0.92], qual ? [0.72, 0.95] : [0.50, 0.92]][mode]));
   scene.fog.far = WND.fog * (1 - (W === 0 ? 0.05 : 0.16) * Math.min(1, env)); const on = snow.visible && !player.metro; drift.visible = on && g > 0.11; clouds.visible = on && g > 0.25; cloudGeo.setDrawRange(0, qual ? CLN : 55); shed.visible = on;
   if (drift.visible) drift.position.set(camera.position.x, 0, camera.position.z);
   uDrift.value.setRGB(...[[0.42, 0.44, 0.58], fx ? [0.12, 0.15, 0.25] : [0.075, 0.1, 0.2], storm ? [0.8, 0.84, 0.9] : fx ? [1.0, 1.02, 1.05] : [1.9, 1.95, 2.05]][mode]);
   while (shQ.length && shQ.length > 200) shQ.pop(); for (let k = shQ.length - 1; k >= 0; k--) if (shQ[k][0] <= time) { const q = shQ[k], i = shK++ % SHN; shQ.splice(k, 1); shP[i * 3] = q[1]; shP[i * 3 + 1] = q[2]; shP[i * 3 + 2] = q[3]; shV[i * 3] = WDIR[0] * WND.spd * 0.45; shV[i * 3 + 1] = -0.5 - Math.random() * 0.8; shV[i * 3 + 2] = WDIR[1] * WND.spd * 0.45; shL[i] = 0; }
   let any = false; for (let i = 0; i < SHN; i++) { if (shL[i] >= 1) continue; any = true; shL[i] = Math.min(1, shL[i] + dt / 2.6); for (let j = 0; j < 3; j++) shP[i * 3 + j] += shV[i * 3 + j] * dt; } if (any) { shedGeo.attributes.position.needsUpdate = true; shedGeo.attributes.aL.needsUpdate = true; } }
 // ---- marks in the snow: footprints and tyre tracks (ring buffers of multiply-blended quads), exhaust vapour in the frost
-function markMesh(n, w, l, draw) { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const tex = canvasTex(64, 128, draw); tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n);
+// The picture of a mark is read as its depth (white, or the grey of the background uB = level snow, darker = pressed in, lighter = pushed up) and lit from the side the
+// light comes from: the wall that faces the lamp or the sun is bright, the other one lies in blue shadow. Neutral is one half, because the mark is laid on as 2 x a x b.
+const MARK_FS = `uniform sampler2D map; uniform float uB; varying vec2 vMuv; varying vec3 vMl; varying float vMd;
+  void main(){ vec2 px = vec2(1.0 / 128.0, 1.0 / 256.0) * 1.6, q = vMuv; float h = texture2D(map, q).r, k = 1.0 - smoothstep(26.0, 60.0, vMd);
+    vec2 g = vec2(texture2D(map, q + vec2(px.x, 0.0)).r - texture2D(map, q - vec2(px.x, 0.0)).r, texture2D(map, q - vec2(0.0, px.y)).r - texture2D(map, q + vec2(0.0, px.y)).r);
+    float s = clamp(-dot(g, vMl.xy) * 3.4, -0.75, 0.9), d = clamp((uB - h) / uB, 0.0, 1.0); vec3 c = mix(vec3(1.0), vec3(0.60, 0.70, 0.90), min(d * 1.35, 1.0)) * (s > 0.0 ? 1.0 + s * vec3(1.0, 0.93, 0.80) : 1.0 + s * vec3(1.0, 0.92, 0.70)); c += max(h - uB, 0.0) * 0.5;
+    vec2 e = smoothstep(vec2(0.0), vec2(0.10, 0.06), min(q, 1.0 - q)); gl_FragColor = vec4(mix(vec3(1.0), c, k * mix(1.0, e.x * mix(1.0, e.y, vMl.z), step(uB, 0.99))) * 0.5, 1.0); }`;
+function markMesh(n, w, l, draw, base = 1) { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const tex = canvasTex(128, 256, (q, W, H) => { q.scale(2, 2); draw(q, W, H); }, false); tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ uniforms: { ...TERU, ...svU, uSunDir, uGlow, map: { value: tex }, uB: { value: base } }, vertexShader: markVS(base < 1), fragmentShader: MARK_FS, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), n);
   m.count = 0; m.frustumCulled = false; m.renderOrder = 5; m.userData.k = 0; scene.add(m); return m; }
+// marks lie on the snow surface, whatever its height (foot: the fine mesh under the player, with its carved footprints)
+const markVS = foot => TER_GLSL + NOISE + '\n' + SV_GLSL(foot) + `
+  uniform vec3 uLampCol, uSunDir; uniform float uGlow; varying vec2 vMuv; varying vec3 vMl; varying float vMd;
+  void main(){ vMuv = uv; vec4 w = instanceMatrix * vec4(position, 1.0); w.y += max(svH(${foot ? 'instanceMatrix[3].xz' : 'w.xz'}), 0.0); vec2 c = instanceMatrix[3].xz, e = vec2(1.5, 0.0);
+    vec2 g = vec2(svMask(c + e).b - svMask(c - e).b, svMask(c + e.yx).b - svMask(c - e.yx).b); float b = svMask(c).b * uLampCol.r, l = length(g); vec2 L = uSunDir.xz / max(length(uSunDir.xz), 1e-3) * (0.35 + 0.65 * uGlow) + g / max(l, 0.002) * smoothstep(0.0, 0.05, l) * min(b * 5.0, 2.0);
+    vMl = vec3(dot(normalize(instanceMatrix[0].xz), L), dot(normalize(instanceMatrix[2].xz), L), ${foot ? '1.0' : '0.0'}); vec4 mv = viewMatrix * vec4(w.x, w.y + terS(w.xyz).x, w.z, 1.0); vMd = -mv.z; gl_Position = projectionMatrix * mv; }`;
 const _mk = new THREE.Object3D();
 function putMark(m, x, z, yaw) { if (inDeck(x, z) || ovAt(x, z)) return; const n = m.instanceMatrix.count, i = m.userData.k++ % n; _mk.position.set(x, 0.035, z); _mk.rotation.set(0, yaw, 0); _mk.updateMatrix(); m.setMatrixAt(i, _mk.matrix); m.count = Math.min(n, m.userData.k); m.instanceMatrix.addUpdateRange(i * 16, 16); m.instanceMatrix.needsUpdate = true; }
-const footDraw = g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(3px)'; g.fillStyle = '#b6bfd0'; g.beginPath(); g.ellipse(32, 44, 19, 32, 0, 0, 6.3); g.fill(); g.beginPath(); g.ellipse(32, 98, 15, 17, 0, 0, 6.3); g.fill(); g.filter = 'none'; g.fillStyle = '#a0aabf'; for (let y = 22; y < 70; y += 9) g.fillRect(19, y, 26, 3); g.fillRect(22, 92, 20, 3); g.fillRect(22, 102, 20, 3); };
-const footMarks = markMesh(260, 0.17, 0.34, footDraw), pedMarks = markMesh(1600, 0.16, 0.31, footDraw);
+const footDraw = g => { const f = (c, bl, ...E) => { g.filter = bl ? `blur(${bl}px)` : 'none'; g.fillStyle = c; for (const [x, y, a, b] of E) { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 6.3); g.fill(); } };   // a sole and a heel, snow pushed up around them, the tread at the bottom
+  f('#c8c8c8', 0, [32, 64, 200, 200]); f('#f4f4f4', 5, [32, 45, 21, 31], [32, 93, 17, 19]); f('#6e6e6e', 3, [32, 46, 15, 26], [32, 92, 12, 14]); f('#5a5a5a', 1.4, [32, 45, 12.5, 23], [32, 92, 10, 11.5]); g.filter = 'blur(0.8px)'; g.fillStyle = '#8a8a8a'; for (let y = 27; y < 66; y += 7) g.fillRect(21, y, 22, 3); g.fillRect(24, 86, 16, 3); g.fillRect(24, 94, 16, 3); g.filter = 'none'; };
+const footMarks = markMesh(260, 0.25, 0.44, footDraw, 0.784), pedMarks = markMesh(1600, 0.235, 0.41, footDraw, 0.784);
 const tyreMarks = markMesh(700, 0.24, 0.72, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.fillStyle = '#d6dae1'; g.fillRect(7, 0, 50, 128); g.strokeStyle = '#bcc2cd'; g.lineWidth = 5; for (let y = -8; y < 136; y += 16) { g.beginPath(); g.moveTo(9, y + 12); g.lineTo(32, y); g.lineTo(55, y + 12); g.stroke(); } g.fillStyle = '#eef0f4'; g.fillRect(0, 0, 9, 128); g.fillRect(55, 0, 9, 128); });
 const skiMarks = markMesh(9000, 0.105, 0.552, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(3px)'; g.fillStyle = '#a3b0cb'; g.fillRect(9, -10, 46, 148); g.filter = 'blur(1.5px)'; g.fillStyle = '#8292b4'; g.fillRect(11, -10, 7, 148); g.fillStyle = '#b4bfd6'; g.fillRect(20, -10, 27, 148); g.fillStyle = '#d3dbe9'; g.fillRect(30, -10, 6, 148); g.fillStyle = '#94a3c2'; g.fillRect(48, -10, 5, 148); g.filter = 'none'; }), poleMarks = markMesh(900, 0.12, 0.17, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(4px)'; g.fillStyle = '#b3bed4'; g.beginPath(); g.ellipse(32, 64, 21, 40, 0, 0, 7); g.fill(); g.fillStyle = '#66749a'; g.beginPath(); g.ellipse(32, 70, 7, 13, 0, 0, 7); g.fill(); g.filter = 'none'; });
-for (const m of [skiMarks, poleMarks, tyreMarks]) { m.material.onBeforeCompile = sh => { Object.assign(sh.uniforms, svU); sh.vertexShader = NOISE + '\n' + SV_GLSL(false) + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n { vec2 mw = (instanceMatrix * vec4(position, 1.0)).xz; transformed.y += max(svH(mw), 0.0); }'); }; m.material.customProgramCacheKey = () => 'svmark'; }
-for (const m of [footMarks, pedMarks]) { m.material.onBeforeCompile = sh => { Object.assign(sh.uniforms, svU); sh.vertexShader = NOISE + '\n' + SV_GLSL(true) + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed.y += max(svH(instanceMatrix[3].xz), 0.0);'); }; m.material.customProgramCacheKey = () => 'svmarkF'; }   // marks lie on the snow surface, whatever its height
 const EXN = 180, exGeo = new THREE.BufferGeometry(), exP = new Float32Array(EXN * 3), exL = new Float32Array(EXN).fill(1), exV = new Float32Array(EXN * 3); let exK = 0;
 exGeo.setAttribute('position', new THREE.BufferAttribute(exP, 3)); exGeo.setAttribute('aL', new THREE.BufferAttribute(exL, 1));
 const exMat = new THREE.ShaderMaterial({ uniforms: { ...TERU, uScale, uCol: snowMat.uniforms.uCol }, transparent: true, depthWrite: false,
@@ -2520,7 +2575,7 @@ const tunnel = (() => { const B = QB((x, y, z) => [x, y, z]), W = K(0xffffff), L
 const farCull = [];
 function buckets(size) { const B = new Map(); return { at(x, z) { const k = Math.floor(x / size) + ',' + Math.floor(z / size); let a = B.get(k); if (!a) B.set(k, a = new Acc(false)); return a; },
   build(mat, fn) { for (const a of B.values()) { const g = a.geo(); if (!g) continue; const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; if (fn) fn(m); scene.add(m); farCull.push(m); } } }; }
-const bridges = createBridges({ THREE, scene, Acc, terrH, matPool, matGlow, mats: pbrMats, setCut: v => { terCutOff = v; } });
+const bridges = createBridges({ THREE, scene, Acc, terrH, matPool: matPoolB, matGlow, mats: pbrMats, setCut: v => { terCutOff = v; } });
 function updateFarCull() { if (frame % 6 === 0) ovNear(camera.position.x, camera.position.z); if (frame % 6 === 2) bridges.update(camera.position.x, camera.position.z, glowOn, !!player.metro); if (frame % 6 === 1) { updateRailTiles(); updateShelters(); } if (frame % 20) return; const lim = (qual ? 760 : 520), px = camera.position.x, pz = camera.position.z; for (const m of farCull) { const c = m.geometry.boundingSphere; m.visible = Math.hypot(c.center.x - px, c.center.z - pz) < lim + c.radius && !player.metro; } }
 // ---- traffic lights where the map has them, stop lines, zebra crossings; how cars drive: traffic.js
 const TRF = createTraffic({ THREE, Acc, C, scene, buckets, matProp, nodeEdges, nearestEdge, pointAt, solidAt, squeeze, ovAt, carOK, pedOK, matZebra, zebReal: (TR.city || {}).zeb || [], lane: a => setLane(a), canvasTex, POLE, real: (TR.city || {}).sig || [], speed: a => carSpeed(a) });
@@ -2758,8 +2813,8 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 let STORY = null, BUSY = null, WILD = null; let mode = 0, fogK = 0.8; // 0 dusk, 1 night, 2 day
 const MODES = [
   { top: 0x1f2a52, bg: 0x75809c, fogN: 30, fogF: 900, hemiS: 0xb4b6cc, hemiG: 0x8c8890, hi: 0.75, si: 2.4, cs: 0.45, envS: 0.85, lamp: 150, sc: 0xffc9a0, em: 1.45, glow: true, gl: 0xf09a68, stars: 0.3, moon: 0, bS: 0.36, bT: 0.9, spark: 0.35, sn: 0.9, env: 0.9 },
-  { top: 0x0d1224, bg: 0x38343f, fogN: 25, fogF: 720, hemiS: 0x9a98a4, hemiG: 0x6e6660, hi: 0.82, si: 0.6, cs: 0.3, envS: 0.75, lamp: 170, sc: 0xc8cede, em: 1.4, glow: true, gl: 0x573a24, stars: 1, moon: 1, bS: 0.4, bT: 0.9, spark: 0.3, sn: 0.65, env: 0.8 },
-  { top: 0x93a6c0, bg: 0xcdd6e2, fogN: 60, fogF: 900, hemiS: 0xffffff, hemiG: 0xaab2c0, hi: 0.3, si: 3.9, cs: 0.55, envS: 0.42, lamp: 0, sc: 0xfff4e0, em: 0.0, glow: false, gl: 0x6b5a44, stars: 0, moon: 0, bS: 0.12, bT: 1.5, spark: 1.6, sn: 1, env: 1 },
+  { top: 0x0f1424, bg: 0x3b3436, fogN: 25, fogF: 720, hemiS: 0xa39c9c, hemiG: 0x75695e, hi: 0.98, si: 0.6, cs: 0.3, envS: 0.75, lamp: 170, sc: 0xc8cede, em: 1.4, glow: true, gl: 0x573a24, stars: 1, moon: 1, bS: 0.4, bT: 0.9, spark: 0.3, sn: 0.65, env: 0.8 },
+  { top: 0x93a6c0, bg: 0xcdd6e2, fogN: 60, fogF: 900, hemiS: 0xffffff, hemiG: 0xaab2c0, hi: 0.3, si: 3.9, cs: 0.55, envS: 0.42, lamp: 0, sc: 0xfff4e0, em: 0.0, glow: false, gl: 0x6b5a44, stars: 0, moon: 0, bS: 0.12, bT: 1.5, spark: 0.9, sn: 1, env: 1 },
 ];
 const DUSK = { ...MODES[0] }, ROSE = { ...MODES[0], top: 0x4a6ba6, bg: 0xd3b4b8, hemiS: 0xe0d4da, hemiG: 0xa89a9c, hi: 0.8, si: 3, sc: 0xffb494, em: 0.75, gl: 0xff7f86, stars: 0.12, bS: 0.42, spark: 1.1, sn: 1, fogF: 980 }; let dawn = false, envAlt = null;
 function setDawn(on) { if (on === dawn) return; dawn = on; Object.assign(MODES[0], on ? ROSE : DUSK); SUN_DIRS[0].set(...(on ? [0.72, 0.17, 0.5] : [-0.8, 0.26, 0.5])).normalize(); const t = envRT[0]; envRT[0] = envAlt; envAlt = t; }
@@ -2794,8 +2849,8 @@ function setMode(m, dw = false) { setDawn(m === 0 && dw);
   hemi.color.setHex(M.hemiS); hemi.groundColor.setHex(M.hemiG); hemi.intensity = M.hi; sun.intensity = M.si; sun.color.setHex(M.sc);
   matHouse.emissiveIntensity = M.em; HS.matWin.emissiveIntensity = M.em * 0.8; matFac.forEach(m => m.emissiveIntensity = M.em); matShop.emissiveIntensity = M.glow ? 1.5 : 0.2; signEm = M.glow ? 1.25 : 0.12; signMats.forEach(m => m.emissiveIntensity = signEm); if (dkLit) dkLit.emissiveIntensity = M.glow ? 0.9 : 0; dkSign.forEach(m => m.emissiveIntensity = (M.glow ? 1.1 : 0.06) * m.userData.k);
   skyU.top.value.setHex(M.top); skyU.hor.value.setHex(M.bg); skyU.glow.value.setHex(M.gl); skyU.stars.value = M.stars; skyU.moon.value = M.moon; uSpark.value = M.spark; uGlow.value = [0.9, 0.3, 1][mode]; uSunDir.value.copy(SUN_DIRS[mode]); skyU.sunDir.value.copy(SUN_DIRS[mode]); if (mode === 1) skyU.sunCol.value.setRGB(0, 0, 0); else skyU.sunCol.value.setHex(M.sc).multiplyScalar(mode === 0 ? 0.9 : 1.6);
-  snowMat.uniforms.uCol.value.setScalar(M.sn); stMat.uniforms.uCol.value.setScalar(M.sn * 0.9); AMB.value.setRGB(...[[0.06, 0.06, 0.074], [0.10, 0.096, 0.102], [0, 0, 0]][m_]); MODES_ENV = M.env * [1.35, 2, 1][m_]; allCarMats.forEach(m => { m.envMapIntensity = MODES_ENV; }); scene.environment = envFor(m_); envS = M.envS; pbrMats.forEach(m => { m.envMapIntensity = envS; }); signMats.forEach(m => { m.envMapIntensity = envS; }); if (csPass) csPass.uniforms.uStr.value = M.cs; matBlob.opacity = shOn ? 0.55 : 1; renderer.shadowMap.needsUpdate = true;
-  if (bloom) { bloom.strength = M.bS; bloom.threshold = M.bT; }
+  snowMat.uniforms.uCol.value.setScalar(M.sn); stMat.uniforms.uCol.value.setScalar(M.sn * 0.9); AMB.value.setRGB(...[[0.06, 0.06, 0.074], [0.125, 0.118, 0.12], [0, 0, 0]][m_]); MODES_ENV = M.env * [1.35, 2, 1][m_]; allCarMats.forEach(m => { m.envMapIntensity = MODES_ENV; }); scene.environment = envFor(m_); envS = M.envS; pbrMats.forEach(m => { m.envMapIntensity = envS; }); signMats.forEach(m => { m.envMapIntensity = envS; }); if (csPass) csPass.uniforms.uStr.value = M.cs; matBlob.opacity = shOn ? 0.55 : 1; renderer.shadowMap.needsUpdate = true;
+  if (grade) grade.uniforms.uFilm.value = [0.8, 1, 0.35][mode]; if (bloom) { bloom.strength = M.bS; bloom.threshold = M.bT; }
   applyWeather(); glowOn = M.glow; if (NY) NY.setMode(m); if (PL) PL.setMode(m); scene.traverse(o => { if (o.userData.glow) o.visible = glowOn; }); visAll();
 }
 // ---- real Novosibirsk time (UTC+7, no DST): clock in the HUD, sun position from date, hour and latitude
