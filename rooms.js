@@ -1,11 +1,12 @@
 // Rooms behind the window panes. Sixteen furnished rooms were rendered in Blender (Cycles) by daylight and by lamplight, each together with its depth
-// (rooms/day.jpg, lamp.jpg, depth.png, 4 x 4 tiles). The camera of the renders stood in front of the room at a distance equal to its depth, so in the space
+// (rooms/day.webp, lamp.webp, depth.webp, 4 x 4 tiles). The camera of the renders stood in front of the room at a distance equal to its depth, so in the space
 // (x, y, 1 - 1/(1 + z)) every view ray stays straight: the shader marches the ray through the depth picture and real sofas, tables and lamps shift
 // against each other as one walks past.
+import { slim } from './mem.js';
 export function createRooms({ THREE, small }) {
   const tx = (n, srgb) => { const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; else { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; }
-    const go = k => fetch('./rooms/' + n).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(small ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'medium' } : {}) })).then(i => { t.image = i; t.needsUpdate = true; }).catch(e => { if (k) setTimeout(() => go(k - 1), 3000); else console.warn('rooms', n, e); }); go(2); return t; };
-  const U = { tRd: { value: tx('day.jpg', true) }, tRn: { value: tx('lamp.jpg', true) }, tRz: { value: tx('depth.png', false) } };
+    const go = k => fetch('./rooms/' + n, { priority: 'low' }).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(small ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'medium' } : {}) })).then(i => { t.image = i; t.needsUpdate = true; }).catch(e => { if (k) setTimeout(() => go(k - 1), 3000); else console.warn('rooms', n, e); }); go(2); return slim(t); };
+  const U = { tRd: { value: tx('day.webp', true) }, tRn: { value: tx('lamp.webp', true) }, tRz: { value: tx('depth.webp', false) } };
   // kind: 0 flat, 1 shop, 2 office, 3 staircase, 4 class room; uv: position in cells / 8, uvd: the same without jumps (for the size of the pane in metres); whole: the cell is the whole front of the room
   const GLSL = `
 #ifdef LOWQ

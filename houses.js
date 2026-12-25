@@ -2,6 +2,7 @@
 // description per house (SPEC). Outlines are OpenStreetMap; materials, colours and the rhythm of bays were set by eye after street photographs
 // (no photograph is used as a texture). Houses without a description of their own get a typical one for their size (autoSpec) - an assumption.
 import { createLandmarks } from './lenin.js';
+import { slim } from './mem.js';
 export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small, placesOf = () => [], bLevel, terrH, uPom, rooms }) {
   const C = h => new THREE.Color(h), hex = h => '#' + h.toString(16).padStart(6, '0');
   // ---------------------------------------------------------------- surface layers (texture array): colour + roughness in alpha, normals
@@ -89,7 +90,7 @@ export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt,
     cell(5, 7, () => { box(0, 0, 256, 256, '#e4e4e0', 0.55); gA.fillStyle = '#5a5d60'; gA.beginPath(); gA.arc(98, 128, 84, 0, 6.3); gA.fill(); gA.strokeStyle = '#d8d8d4'; gA.lineWidth = 4; for (let i = 1; i < 7; i++) { gA.beginPath(); gA.arc(98, 128, i * 13, 0, 6.3); gA.stroke(); } gA.fillStyle = '#bcbcb8'; for (let i = 0; i < 9; i++) gA.fillRect(196, 20 + i * 24, 50, 7); });   // air conditioner
     cell(6, 7, () => { box(0, 0, 256, 256, '#8a857c', 0.9); sash(14, 20, 84, 236, '#f3f3f1', { cur: '#d8c9b0', c0: 0.3, c1: 0.1 }); sash(100, 20, 142, 140, '#f3f3f1', { cur: '#e9e4da', c0: 0.25, c1: 0.2 }); });   // balcony door and window
     cell(7, 7, () => { box(0, 0, 256, 256, '#e2e0da', 0.6); for (let j = 0; j < 3; j++) glass(12, 10 + j * 82, 232, 74, { a: '#93a2b0', b: '#4a5662', lit: '#ffe9bd' }); }); }   // staircase
-  const tx = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 4 : 8; return t; }, tMR = tx(cM);
+  const tx = (c, srgb) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 4 : 8; return slim(t); }, tMR = tx(cM);
   const matWin = new THREE.MeshStandardMaterial({ map: tx(cA, true), emissiveMap: tx(cE, true), emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tMR, metalnessMap: tMR, roughness: 1, metalness: 1, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   // a furnished room is seen behind every pane of open glass (rooms.js)
   const ROOM = rooms.GLSL;
@@ -961,7 +962,7 @@ uint hsh(uint a, uint f){ uint h = a * 1664525u + f * 1013904223u; h ^= h >> 15;
   const root = new THREE.Group(); root.matrixAutoUpdate = false; scene.add(root); const CELL = 220, cells = new Map();
   const putLo = (H, c) => { H.i0 = c.B.i.length; bLevel(H.b); c.B.b = H.b; c.B.lm = !!LM[H.b.i]; c.B.plinth(H.b, L.plain, PLN); try { buildLo(H, c.B); } finally { c.B.b = null; } H.i1 = c.B.i.length; H.cell = c; c.hs.push(H);
     if (H.b.t === 1 || H.b.t > 3) for (const w of walls(H)) for (const c1 of w.stairs) { const x = w.x1 + w.tx * c1, z = w.z1 + w.tz * c1; if (!solidAt(x + w.nx * 2, z + w.nz * 2)) H.ent.push([x, z, w.nx, w.nz]); } };
-  const closeCell = c => { if (!c.B.i.length) { c.B = null; return false; } const g = c.B.geo(false), me = new THREE.Mesh(g, matLo); c.full = g.index.array.slice(); g.index.setUsage(THREE.DynamicDrawUsage); c.B = null; me.matrixAutoUpdate = false; me.castShadow = me.receiveShadow = true; c.me = me; c.s = g.boundingSphere; root.add(me); return true; };
+  const closeCell = c => { if (!c.B.i.length) { c.B = null; return false; } const g = c.B.geo(false), me = new THREE.Mesh(g, matLo); c.full = g.index.array.slice(); g.index.setUsage(THREE.DynamicDrawUsage); for (const k in g.attributes) g.attributes[k].onUpload(function () { this.array = null; }); c.B = null; me.matrixAutoUpdate = false; me.castShadow = me.receiveShadow = true; c.me = me; c.s = g.boundingSphere; root.add(me); return true; };
   for (const H of list) { const k = Math.floor((H.b.x0 + H.b.x1) / 2 / CELL) * 1000 + Math.floor((H.b.z0 + H.b.z1) / 2 / CELL); let c = cells.get(k); if (!c) cells.set(k, c = { B: new Buf(true), hs: [] }); putLo(H, c); }
   for (const c of cells.values()) closeCell(c);
   // the rest of the district: houses come and go together with their block of the map (addBlock is run in slices by the block builder)
