@@ -85,6 +85,8 @@ python3 tools/build_sw.py
 
 ## Источники и лицензии
 
+Код игры распространяется по лицензии [MIT](LICENSE). Она не относится к карте, рельефу и сторонним моделям, текстурам и звукам: у них свои лицензии, они перечислены ниже и в [`licenses.txt`](licenses.txt).
+
 Карта: © участники [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL) и [Overture Maps](https://docs.overturemaps.org/attribution/).
 Рельеф: [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), © DLR e.V. 2010–2014 и © Airbus Defence and Space GmbH 2014–2018, предоставлено COPERNICUS, Европейским союзом и ESA.
 Собаки и лиса: из игры [0 A.D.](https://github.com/0ad/0ad), © [Wildfire Games](http://www.wildfiregames.com/), [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/), изменены и распространяются на тех же условиях.
