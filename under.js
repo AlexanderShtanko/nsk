@@ -1,3 +1,4 @@
+import { rich } from './surf.js';
 // Underground passages: real stairs in the ground, corridors 4.2 m below it, station doors, passers-by.
 // Plans (under.json) follow the underground footways of OpenStreetMap; the pavilions stand on their mapped footprints. The look of the pavilions at
 // «Гагаринская» follows street photographs (low red brick, light metal fascia); finishes of the others and of the corridors are typical, not surveyed.
@@ -32,7 +33,7 @@ export function createUnder(D) {
   for (const t of [...TILES, brick, stone, conc]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   const uMats = lm => { const m = map => { const q = new THREE.MeshBasicMaterial({ map, vertexColors: true, fog: false, side: THREE.DoubleSide, lightMap: lm, lightMapIntensity: Math.PI }); return q; }; return { floor: m(MTX.floor), wall: m(TILES[lm.userData.k % 3]), ceil: m(conc), flat: m(null) }; };
   const std = (map, r = 0.85, me = 0) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: r, metalness: me, side: THREE.DoubleSide }), SM = { brick: std(brick), stone: std(stone, 0.6), metal: std(null, 0.5, 0.15) }, lit = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), glass = new THREE.MeshStandardMaterial({ color: 0x22343c, transparent: true, opacity: 0.36, roughness: 0.05, metalness: 0.6, side: THREE.DoubleSide, depthWrite: false });
-  for (const k of ['brick', 'stone']) { SM[k].emissiveMap = SM[k].map; SM[k].emissive.setHex(0xffe2b8); SM[k].emissiveIntensity = 0.13; } SM.metal.emissive.setHex(0x9a948a); SM.metal.emissiveIntensity = 0.1;   // the lamps under the canopy
+  for (const k of ['brick', 'stone']) { SM[k].emissiveMap = SM[k].map; SM[k].emissive.setHex(0xffe2b8); SM[k].emissiveIntensity = 0.13; } SM.metal.emissive.setHex(0x9a948a); SM.metal.emissiveIntensity = 0.1; rich(SM.metal, 2); rich(SM.stone, -1); rich(SM.brick);   // the lamps under the canopy
   // ---- mesh builder: quads in world coordinates; light: function x, z -> u, v of the light map
   function Q() { const M = {}; const o = k => M[k] || (M[k] = { p: [], u: [], l: [], c: [] });
     const quad = (k, P, cols, uv, lmP) => { const m = o(k); for (const i of [0, 1, 2, 0, 2, 3]) { m.p.push(...P[i]); const c = Array.isArray(cols) ? cols[i] : cols; m.c.push(c.r, c.g, c.b); m.u.push(...(uv ? uv[i] : [0, 0])); const q = lmP ? lmP[i] : [P[i][0], P[i][2]]; m.l.push(q[0], q[1]); } };

@@ -207,6 +207,7 @@ import { createMarket } from './market.js';
 import { createNewYear, TOWN, inTown, season, walkStreet } from './newyear.js';
 import { createJobs } from './jobs.js';
 import { createVoice } from './voice.js';
+import { initSurf, followSurf, rich, autoRich, surfU, SURF_FN } from './surf.js';
 import { createPlaces, treeOK } from './places.js';
 import { loadAnimals, birdMaterial, birdMesh } from './animals.js';
 import { createWild, carve, forest, RUNS, inGarden } from './wild.js';
@@ -559,15 +560,17 @@ function drawFacade(g, S, emis, style) {
           g.fillStyle = '#f4f4f2'; for (let k = 1; k < 3; k++) g.fillRect(bx + bw * k / 3 - 1.5, gy, 3, gh); g.fillStyle = '#dfe2e6'; g.fillRect(bx + 3, gy + gh + 3, bw - 6, cs * 0.9 - gh - 10); } } }
   }
 }
-const pbrMats = [], lowMats = [], ROOMS = createRooms({ THREE, small: isTouch });
+initSurf(THREE, isTouch); const pbrMats = [], movMats = { push(...m) { for (const q of m) autoRich(q, true); return Array.prototype.push.apply(pbrMats, m); } };   // movMats: the grain moves together with the object
+pbrMats.push = function (...m) { for (const q of m) autoRich(q); return Array.prototype.push.apply(this, m); };
+const lowMats = [], ROOMS = createRooms({ THREE, small: isTouch });
 function mkFac(st) {
   const fm = facadeMaps(st), det = st === 1 ? 'brick' : 'panel';
   const mat = new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, (g, w) => drawFacade(g, w, false, st)), emissiveMap: canvasTex(1024, 1024, (g, w) => drawFacade(g, w, true, st)), emissive: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, roughnessMap: fm.orm, normalMap: fm.n });
-  const U = { tHeight: { value: fm.h }, tDetA: { value: TX(det + '_a.webp', true) }, tDetN: { value: TX(det + '_n.jpg') }, tDetO: { value: TX(det + '_orh.jpg') }, uPom, uDet: { value: st === 1 ? 9.6 : 8 }, uDetGain: { value: st === 2 ? 0.45 : st === 3 ? 0.8 : 1 } };
-  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U, ROOMS.U);
-    sh.fragmentShader = 'uniform sampler2D tHeight, tDetA, tDetN, tDetO; uniform float uPom, uDet, uDetGain;\n' + ROOMS.GLSL + '\n' + sh.fragmentShader
+  const U = { tHeight: { value: fm.h }, tDetA: { value: TX(det + '_a.webp', true) }, tDetN: { value: TX(det + '_n.jpg') }, uPom, uDet: { value: st === 1 ? 9.6 : 8 }, uDetGain: { value: st === 2 ? 0.45 : st === 3 ? 0.8 : 1 } };
+  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U, ROOMS.U, surfU);
+    sh.fragmentShader = 'uniform sampler2D tHeight, tDetA, tDetN; uniform float uPom, uDet, uDetGain;\n' + SURF_FN + ROOMS.GLSL + '\n' + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        mat3 fTb = mat3(1.0); vec3 fNn = vec3(0.0, 0.0, 1.0); float fHt = 1.0; vec2 pUv = vMapUv, gx = dFdx(vMapUv), gy = dFdy(vMapUv); float fDist = length(vViewPosition), fDm; vec4 fOrm, dO; vec2 dUvD;
+        mat3 fTb = mat3(1.0); vec3 fNn = vec3(0.0, 0.0, 1.0); float fHt = 1.0; vec2 pUv = vMapUv, gx = dFdx(vMapUv), gy = dFdy(vMapUv); float fDist = length(vViewPosition), fDm; vec4 fOrm, dO; vec2 dUvD; float sfFk = 0.0;
         { vec3 fN = normalize(vNormal), fV = normalize(vViewPosition); mat3 fT = getTangentFrame(-vViewPosition, fN, vMapUv);
           
 #ifndef LOWQ
@@ -583,18 +586,21 @@ function mkFac(st) {
 #ifdef LOWQ
         dO = vec4(1.0, 0.85, 0.5, 1.0); diffuseColor.rgb *= mix(vec3(1.0), texture2D(tDetA, dUvD).rgb * 1.5, fDm) * (0.4 + 0.6 * fOrm.r);
 #else
-        dO = textureGrad(tDetO, dUvD, gx * uDet, gy * uDet);
+        dO = vec4(0.88, 0.85, 0.5, 1.0);   // no picture here: together with the grain of surf.js there would be 17 of them, and many devices allow 16
         diffuseColor.rgb *= mix(vec3(1.0), textureGrad(tDetA, dUvD, gx * uDet, gy * uDet).rgb * 1.55 * (0.5 + 0.5 * dO.r), fDm) * (0.4 + 0.6 * fOrm.r);
+        if (sfK > 0.5 && fDist < 32.0 && fDm > 0.02) { float k = (1.0 - smoothstep(13.0, 32.0, fDist)) * min(fDm * 1.4, 1.0); sfu = pUv * 24.0; sfx = gx * 24.0; sfy = gy * 24.0; vec3 c = diffuseColor.rgb;
+          ${st === 1 ? 'vec4 a = sfT(4.0), b = sfT(1.0), s = sfS(vec2(2.0, 12.0)); float pit = smoothstep(0.86, 0.93, a.r); c *= 1.0 + k * (0.30 * (a.r - 0.5) + 0.30 * (b.b - 0.5) + 0.20 * (s.b - 0.5)) - 0.45 * pit * k; sfR = 0.90; sfH = k * (a.g * 0.0007 + s.b * 0.0010 + b.b * 0.0012 - pit * 0.0018);' : 'sfConcrete(k, 0.0, c); { vec4 g = sfT(1.0); float ex = smoothstep(0.40, 0.64, sfT(0.25).b), q = smoothstep(0.2, 0.6, g.g) * ex; c *= mix(1.0, (0.66 + 0.68 * g.r) * (0.66 + 0.45 * q), 0.55 * k * ex); sfH += k * ex * g.g * 0.0030; }'}
+          diffuseColor.rgb = c; sfFk = k; }
 #endif
         rmG = (1.0 - smoothstep(0.10, 0.22, fOrm.g)) * (1.0 - smoothstep(RM_A, RM_Z, fDist)); rmE = vec3(1.0); if (rmG > 0.01) { vec3 n = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); if (abs(n.y) < 0.2) { vec2 ce = floor(pUv * 8.0); float sd = rh(ce * 0.137 + 0.31), kd = ${st === 3 ? '2.0' : '0.0'}; vec3 q = room(pUv, vMapUv, n, sd, kd, 1.0, vViewPosition) * 0.62; rmE *= 1.7;
           vec2 pc = (fract(pUv * 8.0) - vec2(${st >= 2 ? '0.08' : st === 1 ? '0.27' : '0.2'}, 0.3)) / vec2(${st >= 2 ? '0.84' : st === 1 ? '0.46' : '0.6'}, 0.5); vec4 dr = ${st === 3 ? 'vec4(0.0)' : `drape(pc, ${st >= 2 ? '2.5' : st === 1 ? '1.4' : '1.8'}, sd)`}; q = mix(q, dr.rgb * 0.5, dr.a); rmE = mix(rmE, dr.rgb * vec3(1.0, 0.85, 0.62) * 0.7, dr.a); diffuseColor.rgb = mix(diffuseColor.rgb, q, rmG); rmO = rmG; } }
 `)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * fOrm.g * mix(1.0, dO.g * 1.12, fDm), 0.04, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * fOrm.g * mix(1.0, dO.g * 1.12, fDm), 0.04, 1.0); if (sfR >= 0.0) roughnessFactor = mix(roughnessFactor, sfR, sfFk);')
       .replace('#include <normal_fragment_maps>', `{ vec3 mapN = textureGrad(normalMap, pUv, gx, gy).xyz * 2.0 - 1.0;
 #ifndef LOWQ
         vec3 dN = textureGrad(tDetN, dUvD, gx * uDet, gy * uDet).xyz * 2.0 - 1.0; mapN = normalize(vec3(mapN.xy * normalScale + dN.xy * fDm * 1.5, mapN.z));
 #endif
-        normal = normalize(tbn * mapN); }`)
+        normal = normalize(tbn * mapN); if (sfFk > 0.0 && fDist < 14.0) { sfH *= 1.0 - smoothstep(7.0, 14.0, fDist); normal = sfBump(normal, vViewPosition); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if !defined(LOWQ) && NUM_DIR_LIGHTS > 0
         if (uPom > 0.5 && fDist < 60.0) { vec3 L = directionalLights[0].direction; float lz = dot(L, fNn), z = 1.0 - fHt; if (lz > 0.02 && z > 0.05) { vec2 st = vec2(dot(L, fTb[0]), dot(L, fTb[1])) / max(lz, 0.2) * 0.00833 / 7.0; float s = 0.0; for (int i = 1; i < 7; i++) { float q = float(i) / 7.0; s = max(s, (z * (1.0 - q) - (1.0 - textureGrad(tHeight, pUv + st * float(i) * z, gx, gy).r)) * (1.3 - q)); } reflectedLight.directDiffuse *= 1.0 - smoothstep(0.03, 0.25, s) * 0.75 * (1.0 - smoothstep(40.0, 60.0, fDist)); } }   // reveals of the windows shade themselves
@@ -678,16 +684,17 @@ const SNOWBUMP = `uniform vec2 uSnowK; uniform sampler2D tSB; float snA = 1.0, s
     vec3 wn = normalize((vec4(nv, 0.0) * viewMatrix).xyz); wn = snW = normalize(wn - vec3(g.x, 0.0, g.y)); nv = normalize((viewMatrix * vec4(wn, 0.0)).xyz); snA = mix(1.0, smoothstep(0.18, 0.78, a.z * 0.55 + b.z * 0.45), 0.85 * far) * cr; }`;
 const snowGlow = k => `{ float ts = pow(max(dot(normalize(vWPos - cameraPosition + vec3(0.0, uTer.y, 0.0)), uSunDir), 0.0), 2.0), sk = ${k};
   reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.0, 0.975, 0.93) * (uSnowK.x + uGlow * (0.06 + 0.9 * ts)) * (0.82 + 0.18 * snA) * snS, sk);
-  vec3 sc = mix(vec3(0.60, 0.70, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(mix(vec3(0.46, 0.57, 0.84), vec3(1.16, 1.05, 0.93), snA), sc, smoothstep(0.35, 0.85, uGlow)) * clamp(1.0 + dot(snW.xz, vec2(0.62, -0.78)) * mix(1.7, 0.7, uGlow), 0.5, 1.8);   // the sky is never evenly bright: one side of every grain and dent gets more of it reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
+  vec3 sc = mix(vec3(0.67, 0.745, 0.88), vec3(0.94, 0.985, 1.05), snA); sc = mix(mix(vec3(0.60, 0.70, 0.93), vec3(1.16, 1.05, 0.93), snA), sc, smoothstep(0.35, 0.85, uGlow)) * clamp(1.0 + dot(snW.xz, vec2(0.62, -0.78)) * mix(1.4, 0.7, uGlow), 0.62, 1.7);   // the sky is never evenly bright: one side of every grain and dent gets more of it
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSnowK.y * sc, sk);
 #if NUM_DIR_LIGHTS > 0
   { float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.42, 0.68, 1.0) * 0.045 * uGlow * sk * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl)); }   // light that has travelled inside the snow comes out blue just past the edge of the sunlit side
 #endif
   totalEmissiveRadiance *= mix(1.0, mix(0.06, 1.0, clamp(dot(reflectedLight.directDiffuse, vec3(0.6)), 0.0, 1.0)), sk); }`;
 function worldPBR(mat, set, o) {
   const U = { tA: { value: TX(set + '_a.webp', true) }, tN: { value: TX(set + '_n.jpg') }, tO: { value: TX(set + '_orh.jpg') }, uTime, uSpark, uPom, uSunDir, uGlow, uSnowK, tSB: snowBumpTex };
-  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U, surfU);
     sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D tA, tN, tO; uniform float uTime, uSpark, uPom, uGlow;\n' + TER_GLSL + NOISE + '\n' + GLINT_GLSL + '\n' + SNOWBUMP + '\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vWPos; uniform vec3 sfO; uniform sampler2D tA, tN, tO; uniform float uTime, uSpark, uPom, uGlow;\n' + SURF_FN + TER_GLSL + NOISE + '\n' + GLINT_GLSL + '\n' + SNOWBUMP + '\n' + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec2 gUv = vWPos.xz * ${o.scale}, gdx = dFdx(gUv), gdy = dFdy(gUv); vec3 gCam = cameraPosition - vec3(0.0, uTer.y, 0.0); float gDist = distance(vWPos, gCam);
 #ifdef LOWQ
@@ -697,12 +704,14 @@ function worldPBR(mat, set, o) {
           for (int i = 0; i < 3; i++) gUv = u0 - po * (1.0 - textureGrad(tO, gUv, gdx, gdy).b); }
         vec4 gA = textureGrad(tA, gUv, gdx, gdy), gO = textureGrad(tO, gUv, gdx, gdy); gA.rgb = mix(gA.rgb, texture2D(tA, vWPos.xz * ${o.scale} * 0.283 + 0.37).rgb, 0.4);
 #endif
+        sfu = vWPos.xz - sfO.xz; sfx = dFdx(vWPos.xz); sfy = dFdy(vWPos.xz); float sfW = 0.0, sfN1 = sfK * (1.0 - smoothstep(16.0, 36.0, gDist));
 `)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + o.diffuse)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(' + o.rough + ', 0.04, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(' + o.rough + ', 0.04, 1.0); if (sfR >= 0.0) roughnessFactor = mix(roughnessFactor, sfR, sfW);')
       .replace('#include <normal_fragment_maps>', `
 #ifndef LOWQ
 { vec3 gN = textureGrad(tN, gUv, gdx, gdy).xyz * 2.0 - 1.0; gN.xy *= ${o.nStr} * (1.0 - smoothstep(70.0, 170.0, gDist)); normal = normalize((viewMatrix * vec4(slN(vec4(gN.x, gN.z, gN.y, 0.0).xyz, vWPos.xz), 0.0)).xyz); }
+ if (sfW > 0.0 && gDist < 10.0) { sfH *= 1.0 - smoothstep(3.0, 10.0, gDist); normal = sfBump(normal, vViewPosition); }
 #endif
 `)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (o.light || ''))
@@ -713,12 +722,11 @@ pbrMats.push(matHouse, matProp); lowMats.push(matHouse);
 // props, garages and industrial boxes: baked concrete detail projected along the dominant world axis
 matProp.onBeforeCompile = sh => { sh.uniforms.tDetA = { value: TX('panel_a.webp', true) };
   sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D tDetA; float ppH = 0.0; float ppR(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); } float ppN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ppR(i), ppR(i + vec2(1.0, 0.0)), f.x), mix(ppR(i + vec2(0.0, 1.0)), ppR(i + vec2(1.0, 1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D tDetA; \n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { vec3 wn = abs(normalize(cross(dFdx(vWPos), dFdy(vWPos)))); vec2 tu = wn.y > 0.6 ? vWPos.xz : (wn.x > wn.z ? vWPos.zy : vWPos.xy); float lum = dot(diffuseColor.rgb, vec3(0.333));
       diffuseColor.rgb *= mix(vec3(1.0), texture2D(tDetA, tu * 0.3333).rgb * 1.5, 0.85 * (1.0 - smoothstep(0.7, 0.88, lum) * step(0.6, wn.y)));
-      float pk = 1.0 - smoothstep(5.0, 14.0, length(vViewPosition)); if (pk > 0.0) { float g1 = ppN(tu * 190.0), g2 = ppN(tu * 62.0); diffuseColor.rgb *= 1.0 + pk * (0.28 * (g1 - 0.5) + 0.20 * (g2 - 0.5)); ppH = (g1 * 0.0006 + g2 * 0.0012) * pk;
-        float wd = smoothstep(0.55, 0.75, 1.0 - diffuseColor.b / max(diffuseColor.r, 0.01)) * (1.0 - smoothstep(0.10, 0.25, diffuseColor.r - diffuseColor.g * 2.4)); if (wd > 0.0) { float w1 = ppN(vec2(tu.x * 3.0, tu.y * 95.0 + ppN(tu * vec2(2.5, 9.0)) * 7.0)), w2 = ppN(vec2(tu.x * 9.0, tu.y * 420.0)); diffuseColor.rgb *= mix(1.0, (0.58 + 0.62 * w1) * (0.82 + 0.34 * w2), wd * pk); ppH += (w1 * 0.0012 + w2 * 0.0005) * wd * pk; } } }`)   // fibres of the wood
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (length(vViewPosition) < 14.0) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(ppH) * r1 + dFdy(ppH) * r2)); }'); };
+}`); };
+rich(matProp);
 const SV_R = 64, SV_S = 176, SV_N = 512, svU = { uMask: { value: null }, uMaskC: { value: new THREE.Vector2(1e6, 1e6) }, uSvCam: { value: new THREE.Vector2() }, uLampCol: { value: new THREE.Color(0, 0, 0) }, uIce: { value: 0 } };
 // The ice patches come from one small random map: the shader reads it as a texture and the walking physics reads the same numbers, so the
 // ground is slippery exactly where it looks icy.
@@ -736,7 +744,8 @@ const matRoad = worldPBR(new THREE.MeshStandardMaterial({ vertexColors: true, de
     float pedw = smoothstep(0.455, 0.5, dot(vColor.rgb, vec3(0.333))), ice = 0.0;
     if (pedw > 0.01) { float ic = 0.6 * iceN(vWPos.xz * 0.16) + 0.4 * iceN(vWPos.xz * 0.45 + 17.0) + 0.07 * (vnw(vWPos.xz * 1.7) - 0.5); ice = pedw * smoothstep(0.50, 0.58, ic);
       ice *= 1.0 - 0.85 * smoothstep(0.52, 0.80, vnw(vWPos.xz * 2.7 + 3.0) + 0.34 * (vnw(vWPos.xz * 11.0) - 0.5) + 0.26 * (vnw(vWPos.xz * 37.0) - 0.5)) - 0.5 * smoothstep(0.5, 0.75, vnw(vWPos.xz * 9.0));          // snow crumbs and dusting left on the ice
-      ice = clamp(ice, 0.0, 1.0); vec3 iceCol = mix(vec3(0.10, 0.125, 0.16), vec3(0.27, 0.32, 0.38), vnw(vWPos.xz * 1.3 + 9.0)) + 0.22 * smoothstep(0.74, 0.9, vnw(vec2(dot(vWPos.xz, vec2(0.6, 0.8)) * 34.0, dot(vWPos.xz, vec2(-0.8, 0.6)) * 2.2))); diffuseColor.rgb = mix(diffuseColor.rgb, iceCol, ice * 0.92); }`,
+      ice = clamp(ice, 0.0, 1.0); vec3 iceCol = mix(vec3(0.10, 0.125, 0.16), vec3(0.27, 0.32, 0.38), vnw(vWPos.xz * 1.3 + 9.0)) + 0.22 * smoothstep(0.74, 0.9, vnw(vec2(dot(vWPos.xz, vec2(0.6, 0.8)) * 34.0, dot(vWPos.xz, vec2(-0.8, 0.6)) * 2.2))); diffuseColor.rgb = mix(diffuseColor.rgb, iceCol, ice * 0.92); }
+    if (sfN1 > 0.0) { sfW = (1.0 - sn) * (1.0 - ice); if (sfW > 0.02) sfAsphalt(sfN1, sfW, diffuseColor.rgb); else sfW = 0.0; sfW *= sfN1; }`,
   rough: 'mix(mix(gO.g, 0.82, sn * 0.75), 0.05 + 0.2 * vnw(vWPos.xz * 6.0) * vnw(vWPos.xz * 1.1 + 4.0), ice)', light: snowGlow('(sn * (1.0 - ice))'),
   emissive: `
 #ifndef LOWQ
@@ -913,7 +922,7 @@ drawTreeRT();   // once more when the bark pictures have arrived
 Promise.all(['bark_a.webp', 'barkb_a.webp', 'barkp_a.webp', 'bark_n.jpg', 'barkb_n.jpg', 'barkp_n.jpg'].map(n => TX(n).ready)).then(drawTreeRT);
 const treeTex = treeRT.texture; treeTex.anisotropy = 4;
 const matTree = new THREE.MeshStandardMaterial({ map: treeTex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
-pbrMats.push(matTree, matShop, ...matBarks, matCard);
+pbrMats.push(matTree, matShop, ...matBarks, matCard); rich(matFence, 1);
 // billboards are lit as soft volumes: normal blends 'up' with 'towards the viewer' instead of the flat quad normal. Their normal attribute carries
 // the foot of the tree, so a billboard folds away while its tree is close enough to be drawn as a model.
 const TREE_FOLD = '#include <begin_vertex>\n if (distance(normal.xz, uTreeCam.xy) < uTreeCam.z) transformed = vec3(0.0);';
@@ -1030,7 +1039,7 @@ function svTrack(x0, z0, x1, z1, w, col) {   // trample the snow along a segment
   if (!svOn) return; col = col || '#0f0'; svTrail.push(x0, z0, x1, z1, w, col); if (svTrail.length > 6 * 900) svTrail.splice(0, 6 * 100);
   const c = svU.uMaskC.value, k = SV_N / SV_S; svG.globalCompositeOperation = 'lighter'; svG.lineCap = 'round'; svG.strokeStyle = col; svG.lineWidth = w * k; svG.beginPath(); svG.moveTo((x0 - c.x) * k + SV_N / 2, (z0 - c.y) * k + SV_N / 2); svG.lineTo((x1 - c.x) * k + SV_N / 2, (z1 - c.y) * k + SV_N / 2); svG.stroke(); svDirty = true; }
 function updateSnowVol() { if (!snowVol) return; snowVol.visible = svOn && !player.metro; svU.uIce.value = snowVol.visible ? 1 : 0; if (snowIn) { snowIn.visible = snowVol.visible; snowIn.position.set(Math.round(camera.position.x / svInStep) * svInStep, 0, Math.round(camera.position.z / svInStep) * svInStep); } uSvHole.value = snowVol.visible && camera.position.y < 30 ? SV_R - 6 : 0; if (!snowVol.visible) { svU.uSvCam.value.set(1e6, 1e6); return; }
-  const cell = SV_R * 2 / svSeg, cx = camera.position.x, cz = camera.position.z; snowVol.position.set(Math.round(cx / cell) * cell, 0, Math.round(cz / cell) * cell); svU.uSvCam.value.set(cx, cz);
+  followSurf(camera.position, qual > 0 ? 1 : 0); const cell = SV_R * 2 / svSeg, cx = camera.position.x, cz = camera.position.z; snowVol.position.set(Math.round(cx / cell) * cell, 0, Math.round(cz / cell) * cell); svU.uSvCam.value.set(cx, cz);
   const c = svU.uMaskC.value, now = performance.now(); if (Math.abs(cx - c.x) > 20 || Math.abs(cz - c.y) > 20 || now - svAt > 5000) svRedraw(cx, cz); else if (svDirty && (frame & 7) === 0) { svU.uMask.value.needsUpdate = true; svDirty = false; }
   svU.uLampCol.value.setRGB(1.0, 0.70, 0.43).multiplyScalar(glowOn ? 0.9 : 0); }
 {
@@ -1439,11 +1448,13 @@ function dkInit() { TX('shopm.png'); TX('glassm.png');
         if (n === 'lglass') { m.transparent = true; m.depthWrite = false; m.metalness = 0.6; }
         if (n === 'fascia' || n === 'shopfront' || n === 'plate') { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.userData.k = n === 'fascia' ? 1 : 0.55; m.emissiveIntensity = (MODES[mode].glow ? 1.1 : 0.06) * m.userData.k; m.map.anisotropy = 8; dkSign.push(m); }
         if (n === 'glass' || n === 'glasslit' || n === 'shopfront') { dkRoom(m, n === 'shopfront'); lowMats.push(m); if (qual === 0) { m.defines = m.defines || {}; m.defines.LOWQ = 1; } }
-        if (SNOWY.has(n)) m.onBeforeCompile = sh => {   // snow settles on every up-facing surface: sills, canopies, parapets, steps
+        if (SNOWY.has(n)) m.onBeforeCompile = sh => { Object.assign(sh.uniforms, surfU);   // snow settles on every up-facing surface: sills, canopies, parapets, steps
           sh.vertexShader = 'varying float vUpN; varying vec3 vBP;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvUpN = normalize((vec4(transformedNormal, 0.0) * viewMatrix).xyz).y; { vec4 bp = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nbp = instanceMatrix * bp;\n#endif\nvBP = (modelMatrix * bp).xyz; }');
-          sh.fragmentShader = 'varying float vUpN; varying vec3 vBP;\n' + NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          sh.fragmentShader = 'varying float vUpN; varying vec3 vBP; uniform vec3 sfO;\n' + SURF_FN + NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             { float h = vBP.x * 0.8 + vBP.z * 0.6, a = vn(vec2(h * 0.35, vBP.y * 0.22)), b = vn(vec2(h * 2.6, vBP.y * 0.13)), fd = length(vViewPosition), c = vn(vec2(h * 31.0, vBP.y * 31.0)); diffuseColor.rgb *= 0.88 + 0.14 * a + 0.08 * b + (c - 0.5) * 0.12 * smoothstep(24.0, 10.0, fd);
-              float dr = vn(vec2(h * 1.7, 3.0)) * 0.30 + vn(vec2(h * 9.0, vBP.y * 9.0)) * 0.16; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), max(smoothstep(0.75, 0.95, vUpN), 0.9 * smoothstep(dr + 0.05, dr - 0.07, vBP.y))); }`); };
+              sfAt(vBP - sfO, cross(dFdx(vBP), dFdy(vBP)) / max(length(cross(dFdx(vBP), dFdy(vBP))), 1e-9)); if (sfK > 0.5 && fd < 32.0) { sfFk = 1.0 - smoothstep(13.0, 32.0, fd); ${{ rib: 'sfPaint(sfFk, vUpN, -0.10, diffuseColor.rgb);', stone: 'sfGranite(sfFk, 0.6, diffuseColor.rgb);', paint: 'sfPlaster(sfFk, diffuseColor.rgb);', tile: '{ vec4 t = sfT(1.0); diffuseColor.rgb *= 1.0 + sfFk * (0.14 * (t.b - 0.5) + 0.10 * (sfT(4.0).r - 0.5)); sfR = 0.26 + 0.25 * t.b; }', peb: '{ sfConcrete(sfFk, vUpN, diffuseColor.rgb); vec4 g = sfT(1.0); diffuseColor.rgb *= mix(1.0, (0.62 + 0.75 * g.r) * (0.70 + 0.4 * g.g), 0.6 * sfFk); sfH += sfFk * g.g * 0.0034; }' }[n] || 'sfConcrete(sfFk, vUpN, diffuseColor.rgb);'} }
+              float dr = vn(vec2(h * 1.7, 3.0)) * 0.30 + vn(vec2(h * 9.0, vBP.y * 9.0)) * 0.16; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), max(smoothstep(0.75, 0.95, vUpN), 0.9 * smoothstep(dr + 0.05, dr - 0.07, vBP.y))); }`).replace('void main() {', 'float sfFk = 0.0;\nvoid main() {').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (sfR >= 0.0) roughnessFactor = mix(roughnessFactor, sfR, sfFk);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (sfFk > 0.0 && length(vViewPosition) < 14.0) { sfH *= 1.0 - smoothstep(7.0, 14.0, length(vViewPosition)); normal = sfBump(normal, vViewPosition); }'); };
+        if (SNOWY.has(n)) m.customProgramCacheKey = () => 'dksf' + n;
         m.needsUpdate = true; }
       if (!isTouch) dkSnow(g.scene); g.scene.matrixAutoUpdate = false; g.scene.updateMatrixWorld(true); g.scene.visible = false; scene.add(g.scene); dkModel = g.scene; dkVis(); renderer.shadowMap.needsUpdate = true;
     }, e => console.warn('dk89', e)); }).catch(e => console.warn('dk89', e));
@@ -1501,9 +1512,9 @@ varying vec3 vLp; varying vec3 vLn;
 float dh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float dns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dh(i), dh(i + vec2(1, 0)), f.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), f.x), f.y); }`;
 function winterDirt(m, lamp) { m.onBeforeCompile = sh => { // salt and slush film low on the body and at the back, snow dust on what looks up; lamp: car atlas (mask R paint, G gloss, B lamps)
-  sh.uniforms.uAmb = AMB; if (lamp) sh.uniforms.uLamp = lamp; if (m.userData.dr) { sh.uniforms.uDr = { value: m.userData.dr }; sh.uniforms.uDv = { value: m.userData.dv }; }
+  sh.uniforms.uAmb = AMB; Object.assign(sh.uniforms, surfU); if (lamp) sh.uniforms.uLamp = lamp; if (m.userData.dr) { sh.uniforms.uDr = { value: m.userData.dr }; sh.uniforms.uDv = { value: m.userData.dv }; }
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLp; varying vec3 vLn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = position; vLn = normal;');
-  let f = sh.fragmentShader.replace('#include <common>', '#include <common>' + DIRT_FN + (lamp ? '\nuniform vec2 uLamp;\n#ifdef OPEN\nuniform vec2 uDr[3], uDv;\n#endif' : ''))
+  let f = sh.fragmentShader.replace('void main() {', (lamp ? SURF_FN : '') + 'void main() {').replace('#include <common>', '#include <common>' + DIRT_FN + (lamp ? '\nuniform vec2 uLamp;\n#ifdef OPEN\nuniform vec2 uDr[3], uDv;\n#endif' : ''))
     .replace('#include <color_fragment>', (lamp ? '' : '#include <color_fragment>\n') + `vec2 dq = abs(vLn.x) > 0.6 ? vLp.zy : abs(vLn.z) > 0.6 ? vLp.xy : vLp.xz;
 float dn = dns(dq * vec2(3.0, 5.0)) * 0.55 + dns(dq * vec2(11.0, 17.0)) * 0.3 + dns(dq * vec2(60.0, 50.0)) * 0.15, dg = dns(dq * vec2(330.0, 290.0)); dn += (dg - 0.5) * 0.22;
 float dirt = smoothstep(1.12, 0.14, vLp.y + (dn - 0.5) * 0.62) * (0.56 + 0.5 * dn);
@@ -1524,7 +1535,20 @@ if (vMapUv.y > uDv.x && vMapUv.y < uDv.y) for (int i = 0; i < 3; i++) if (vMapUv
 pc *= vColor;
 #endif
 diffuseColor.rgb = tx.rgb * mix(vec3(1.0), pc, mk.r);`)
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.3 * mk.r * (1.0 - max(dirt, sdust));')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.3 * mk.r * (1.0 - max(dirt, sdust));\nfloat cpD = length(vViewPosition), cpK = sfK * mk.r * (1.0 - max(dirt, sdust)) * (1.0 - smoothstep(4.0, 9.0, cpD)); sfu = dq; sfx = dFdx(dq); sfy = dFdy(dq); if (cpK > 0.01) { vec4 a = sfT(14.0); diffuseColor.rgb *= 1.0 + cpK * 0.55 * (a.r - 0.45); metalnessFactor += cpK * 0.30 * a.r; roughnessFactor = mix(roughnessFactor, 0.14 + 0.10 * sfT(1.5).b, cpK * 0.6); sfH += cpK * (sfT(5.0).b * 0.00012 + a.r * 0.00004); } if (dirt > 0.05 && cpD < 9.0) sfH += sfK * dirt * sfT(5.0).g * 0.0010 * (1.0 - smoothstep(4.0, 9.0, cpD));')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (sfH != 0.0) normal = sfBump(normal, vViewPosition);')
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ float ct = mk.r * (1.0 - max(dirt, sdust)); if (ct > 0.03) { vec3 cv = normalize(vViewPosition); float nv = clamp(dot(normal, cv), 0.0, 1.0), Fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);   // the lacquer: a second, sharp mirror above the coloured layer
+#ifdef USE_ENVMAP
+  reflectedLight.indirectSpecular += getIBLRadiance(cv, normal, 0.06) * Fc * ct * 0.55;
+#endif
+#if NUM_DIR_LIGHTS > 0
+  reflectedLight.directSpecular += directionalLights[0].color * pow(max(dot(normal, normalize(cv + directionalLights[0].direction)), 0.0), 700.0) * 2.2 * ct;
+#endif
+#if NUM_POINT_LIGHTS > 0
+  for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 pl = pointLights[i].position + vViewPosition; float pd = length(pl); if (pd < 30.0) reflectedLight.directSpecular += pointLights[i].color * pow(max(dot(normal, normalize(cv + pl / pd)), 0.0), 500.0) * ct * 0.35 / (1.0 + pd * 0.5); }
+#endif
+} }`)
     .replace('#include <emissivemap_fragment>', 'float hd = smoothstep(0.75, 0.95, mk.b), tl = smoothstep(0.22, 0.42, mk.b) * (1.0 - hd);\ntotalEmissiveRadiance += tx.rgb * (1.0 - 0.6 * dirt) * (hd * uLamp.x * vec3(1.0, 0.95, 0.84) + tl * uLamp.y);');
   f = f.replace('#include <lights_fragment_begin>', 'totalEmissiveRadiance += diffuseColor.rgb * uAmb * (0.75 + 0.35 * vLn.y);\n#include <lights_fragment_begin>'); sh.fragmentShader = f; }; m.customProgramCacheKey = () => lamp ? 'car' : 'dirt'; return m; }
 const mkPaint = col => winterDirt(new THREE.MeshStandardMaterial({ color: col, vertexColors: true, metalness: 0.35, roughness: 0.27, envMapIntensity: 1, side: THREE.DoubleSide }));
@@ -3226,8 +3250,8 @@ function loop(now) {
 }
 buildHills();
 const sledM = markMesh(1200, 0.05, 0.6, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(5px)'; g.fillStyle = '#9fabc6'; g.fillRect(14, -10, 36, 148); g.filter = 'none'; });
-const LIFE = createLife({ THREE, scene, pedG, kidG, joints: JOINTS, PG, BENCH, HILLS, agents, putMark, sledM, canvasTex, blob, mats: pbrMats, hD, stair: stH });
-const AMB2 = createAmbient({ THREE, scene, camera, getAC: () => AC, getAud: () => aud, isMuted: () => muted, agents, makeCar, mats: pbrMats, player, pcar, LIFE, flockAt: () => flock, green(x, z) { const c = chunks.get(ckey(Math.floor(x / CH) + 64, Math.floor(z / CH) + 64)); return c ? Math.min(1, c.t.length / 3 / 60) : 0; } });
+const LIFE = createLife({ THREE, scene, pedG, kidG, joints: JOINTS, PG, BENCH, HILLS, agents, putMark, sledM, canvasTex, blob, mats: movMats, hD, stair: stH });
+const AMB2 = createAmbient({ THREE, scene, camera, getAC: () => AC, getAud: () => aud, isMuted: () => muted, agents, makeCar, mats: movMats, player, pcar, LIFE, flockAt: () => flock, green(x, z) { const c = chunks.get(ckey(Math.floor(x / CH) + 64, Math.floor(z / CH) + 64)); return c ? Math.min(1, c.t.length / 3 / 60) : 0; } });
 // ---- shops, talk of passers-by, car radio, photo mode
 { const byI = new Map(buildings.map(b => [b.i, b])), pl = D.places.filter(p => /^(продукты|магазин у дома|супермаркет)$/.test(D.caps[p[4]])).map(p => ({ g: { n: p[2], x: p[0] / 10, z: -p[1] / 10 }, b: p[5] })); pl.push({ g: { n: 'Мария-Ра', x: 219, z: 7401 }, b: 60469 });
   const kk = k => k % pedG.length, nm = k => pedG[kk(k)].c.n;
@@ -3250,7 +3274,7 @@ let nyFl = 0, bigText = null; { const q = document.createElement('div'); q.style
   lampsNear(x, z, R) { const o = []; for (const c of chunks.values()) if (c.deco) for (let i = 0; i < c.deco.length; i += 6) { const d = Math.hypot(c.deco[i] - x, c.deco[i + 1] - z); if (d < R) o.push({ d, x: c.deco[i], z: c.deco[i + 1], tx: c.deco[i + 2], tz: c.deco[i + 3], ox: c.deco[i + 4], oz: c.deco[i + 5] }); } return o; },
   flash(c, x, y, z) { if (mode === 2) return; const d = Math.hypot(x - camera.position.x, z - camera.position.z); if (d < 600) nyFl = Math.min(0.5, nyFl + 0.16 * (1 - d / 600)); }, big: bigText = (t, ms) => { q.textContent = t; q.style.opacity = 1; clearTimeout(tm); tm = setTimeout(() => { q.style.opacity = 0; }, ms); } }); NY.setOn(NYON0); NY.setMode(mode); tickClock(false); }
 PL = createPlaces({ THREE, scene, camera, mats: pbrMats, canvasTex, terrH, bLevel, buildings, nearestEdge, D, addr: ADDR, low: isTouch, built: b => { const c = chunks.get(b.ck ??= ckey(Math.floor((b.x0 + b.x1) / 2 / CH) + 64, Math.floor((b.z0 + b.z1) / 2 / CH) + 64)); return !!c && !!c.built; } }); PL.setMode(mode);
-WILD = createWild({ THREE, scene, mats: pbrMats, pedG, joints: JOINTS, agents, chunkAt, solidAt, nearestEdge, ENT, putMark, tinyMarks: poleMarks, animals: ANIMALS, stemAt, SV: { u: svU, glsl: NOISE + '\n' + SV_GLSL(false) }, blob, stair: stH,
+WILD = createWild({ THREE, scene, mats: movMats, pedG, joints: JOINTS, agents, chunkAt, solidAt, nearestEdge, ENT, putMark, tinyMarks: poleMarks, animals: ANIMALS, stemAt, SV: { u: svU, glsl: NOISE + '\n' + SV_GLSL(false) }, blob, stair: stH,
   sound(k, x, z) { if (muted || !aud) return; const v = 1 / (1 + (Math.hypot(x - camera.position.x, z - camera.position.z) / 7) ** 2); if (v < 0.03) return; if (k === 'shovel') mShot(aud.white, 'bandpass', 1900, 1.1, 0.3 * v, 0.55); else for (let i = 0; i < 5; i++) mShot(aud.white, 'bandpass', 3300 - i * 130, 7, 0.5 * v, 0.045, i * 0.095); } });
 const RADIO = createRadio({ getAC: () => AC, getAud: () => aud, isMuted: () => muted, toast(t) { toastUntil = performance.now() + 2600; elHint.style.display = 'block'; elHint.textContent = t; }, info() { const t = nskSun(); return { h: t.hh, m: t.mm, hour: t.hh, weather, street: elStreet.textContent, ny: festive() }; },
   text(t, d) { const el = $('say'); if (!t) { if (el.textContent.startsWith('📻')) sayUntil = 1; return; } el.textContent = '📻 ' + t; el.style.display = 'block'; sayUntil = performance.now() + d * 1000; },

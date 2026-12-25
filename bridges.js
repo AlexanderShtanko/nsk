@@ -1,3 +1,4 @@
+import { rich } from './surf.js';
 // Bridges over the Ob: the Dimitrovsky road bridge (1978), the first railway bridge (trusses of 1984 on the old piers) and the Central bridge.
 // Known: Dimitrovsky 701 m x 30 m, six spans on seven supports, five of them in the river; railway bridge 9 x 109.25 m, single track, grey through trusses;
 // Central bridge 380 m of cable-stayed deck, an H-shaped pylon 114 m high, 70 cables. Exact spans, girder depth and colours are approximations made by eye.
@@ -62,7 +63,7 @@ export function createBridges({ THREE, scene, Acc, terrH, matPool, matGlow, mats
           float e = bN(q * 11.0), fr = smoothstep(0.50, 0.72, a * 0.22 + b * 0.28 + c * 0.28 + e * 0.26) * as; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.52, 0.56), fr * mix(0.12, 0.34, nr));
           float st = (1.0 - as) * smoothstep(0.45, 0.8, b * 0.6 + c * 0.4) * nr; diffuseColor.rgb *= 1.0 - 0.14 * st; }
         else { float h = vBW.x * 0.8 + vBW.z * 0.6; diffuseColor.rgb *= 0.80 + 0.24 * bN(vec2(h * 0.5, vBW.y * 0.3)) + 0.12 * bN(vec2(h * 3.5, vBW.y * 0.2)); diffuseColor.rgb *= 1.0 - 0.22 * nr * smoothstep(0.03, 0.0, abs(fract(vBW.y * 0.8) - 0.5)); } }`); };
-  const steel = mat({ roughness: 0.55, metalness: 0.15 }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dep.defines = { ...dep.defines, TER_OFF: 1 };
+  rich(conc, 3); const steel = mat({ roughness: 0.55, metalness: 0.15 }), dep = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); dep.defines = { ...dep.defines, TER_OFF: 1 };
   const SNOW = C(0xe8edf5), CON = C(0xa8a6a0), COND = C(0x7d7b76), GIRD = C(0xb9bdc0), GIRDD = C(0x8b9094), ASP = C(0x55585d), SLUSH = C(0x9a9ea4), MARK = C(0xdfe2e4), RAIL = C(0x6f7b86), TR = C(0x8d959d), TRD = C(0x6a7178), DARK = C(0x33363a);
   // a frame: P(s, q) -> [x, z], Y(s) -> height of the deck top
   const frame = (o, Y) => ({ P: (s, q) => [o.x + o.ux * s - o.uz * q, o.z + o.uz * s + o.ux * q], Y });

@@ -3,6 +3,7 @@
 // (no photograph is used as a texture). Houses without a description of their own get a typical one for their size (autoSpec) - an assumption.
 import { createLandmarks } from './lenin.js';
 import { slim } from './mem.js';
+import { surfU, SURF_FN } from './surf.js';
 export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt, pip, mulberry, small, placesOf = () => [], bLevel, terrH, uPom, rooms }) {
   const C = h => new THREE.Color(h), hex = h => '#' + h.toString(16).padStart(6, '0');
   // ---------------------------------------------------------------- surface layers (texture array): colour + roughness in alpha, normals
@@ -36,10 +37,10 @@ export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt,
   const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, S, S, NL); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = small ? 4 : 8; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; t.image = { width: S, height: S, depth: NL, data: null }; }; return t; };   // the copy in memory is not needed after the upload
   const DP = [0.004, 0.012, 0.015, 0.018, 0.012, 0.012, 0.022, 0.04, 0.02, 0.01, 0.015, 0, 0.026, 0, 0, 0.014];   // depth of the relief in metres
   const U = { tA: { value: arr(albA, true) }, tN: { value: arr(nrmA, false) }, uDp: { value: DP.map((d, i) => d / TS[i]) }, uPom: uPom || { value: 0 } };
-  const wallShader = sh => { Object.assign(sh.uniforms, U);
+  const wallShader = sh => { Object.assign(sh.uniforms, U, surfU);
     sh.vertexShader = 'attribute vec3 aT; varying vec3 vT; varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray tA, tN; uniform float uDp[16], uPom; float hGr = 0.0; vec2 hUV, hG0, hG1; vec3 hTt, hBt, hNn; float hHt, hSh; varying vec3 vT; varying vec3 vWP; float hH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float hN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hH(i), hH(i + vec2(1, 0)), f.x), mix(hH(i + vec2(0, 1)), hH(i + vec2(1, 1)), f.x), f.y); }
-` + sh.fragmentShader.replace('#include <map_fragment>', `float lay = floor(vT.z + 0.5); hUV = vT.xy; hG0 = dFdx(vT.xy); hG1 = dFdy(vT.xy); hHt = 1.0; hSh = 0.0;
+    sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray tA, tN; uniform float uDp[16], uPom; const float hTS[16] = float[16](${TS.map(v => v.toFixed(3)).join(', ')}); vec2 hUV, hG0, hG1; vec3 hTt, hBt, hNn; float hHt, hSh, hSW = 0.0; vec2 hTl = vec2(0.0); varying vec3 vT; varying vec3 vWP; float hH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float hN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hH(i), hH(i + vec2(1, 0)), f.x), mix(hH(i + vec2(0, 1)), hH(i + vec2(1, 1)), f.x), f.y); }
+` + SURF_FN + sh.fragmentShader.replace('#include <map_fragment>', `float lay = floor(vT.z + 0.5); hUV = vT.xy; hG0 = dFdx(vT.xy); hG1 = dFdy(vT.xy); hHt = 1.0; hSh = 0.0;
 #ifndef LOWQ
       { float fd = length(vViewPosition), dp = uDp[int(lay)]; if (fd < 60.0) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); hNn = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0); vec3 a1 = cross(q1, hNn), a0 = cross(hNn, q0); hTt = a1 * hG0.x + a0 * hG1.x; hBt = a1 * hG0.y + a0 * hG1.y; float dt = max(dot(hTt, hTt), dot(hBt, hBt)), sc = dt == 0.0 ? 0.0 : inversesqrt(dt); hTt *= sc; hBt *= sc;
         // the view ray is followed into the wall until it meets the brick, the joint or the edge of the panel
@@ -50,17 +51,36 @@ export function createHouses({ THREE, scene, D, buildings, nearestEdge, solidAt,
       { float h = vWP.x * 0.8 + vWP.z * 0.6, grime = hN(vec2(h * 0.35, vWP.y * 0.22)), run = hN(vec2(h * 2.6, vWP.y * 0.13)); float w = lay == 11.0 ? 0.0 : 1.0;   // weathering: soft blotches, vertical runs, splashed base
         diffuseColor.rgb *= mix(1.0, 0.84 + 0.2 * grime + 0.1 * run, w); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.42), w * 0.45 * smoothstep(1.1, 0.0, vWP.y + grime * 0.5));
 #ifndef LOWQ
-        float fd = length(vViewPosition); if (fd < 26.0) { float k = w * (1.0 - smoothstep(12.0, 26.0, fd)), g1 = hN(vT.xy * 47.0), g2 = hN(vT.xy * 9.0 + 3.7); vec2 gc = vec2(vWP.x * 0.83 + vWP.z * 0.71, vWP.y + 0.31 * (vWP.z - vWP.x)); float g3 = hN(gc * 210.0), g4 = hN(gc * 88.0), nk = w * (1.0 - smoothstep(4.0, 13.0, fd)); diffuseColor.rgb *= 1.0 + k * ((g1 - 0.5) * 0.18 + (g2 - 0.5) * 0.18) + nk * ((g3 - 0.5) * 0.26 + (g4 - 0.5) * 0.16); diffuseColor.rgb *= 1.0 - nk * 0.35 * smoothstep(0.86, 0.96, g4); hGr = (g3 * 0.0007 + g4 * 0.0016) * nk; }   // sand and pores of concrete, plaster and brick
+        float fd = length(vViewPosition); if (sfK > 0.5 && fd < 32.0) { int li = int(lay); float ts = hTS[li], k = 1.0 - smoothstep(13.0, 32.0, fd); sfu = hUV * ts; sfx = hG0 * ts; sfy = hG1 * ts; hSW = k; float uy = (vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), 0.0) * viewMatrix).y; vec3 c = diffuseColor.rgb;
+#ifdef USE_COLOR
+          vec3 c0 = vColor.rgb;
+#else
+          vec3 c0 = c;
+#endif
+          float L0 = dot(c0, vec3(0.333));
+          if (li == 0) { if (L0 > 0.045 && L0 < 0.066 && c0.g > c0.r * 1.05 && c0.g > c0.b * 1.05) sfBronze(k, uy, c); else if (L0 < 0.045) sfPaint(k, uy, -0.05, c); else sfPlaster(L0 > 0.72 ? k * 0.25 : k, c); }
+          else if (li == 1) { sfPlaster(k, c); }
+          else if (li == 2 || li == 3 || li == 10) {   // brick: burnt skin with pits, chipped edges, sandy joints with frost in them
+            vec4 a = sfT(4.0), b = sfT(1.0), s = sfS(vec2(2.0, 12.0)); float f = uPom > 0.5 ? smoothstep(0.42, 0.62, hHt) : 0.85, pit = smoothstep(0.86, 0.93, a.r) * f, ch = f * smoothstep(0.66, 0.78, b.b * 0.7 + s.b * 0.3);
+            c *= 1.0 + k * f * (0.34 * (a.r - 0.5) + 0.36 * (b.b - 0.5) + 0.24 * (s.b - 0.5)); c *= 1.0 - 0.5 * pit * k; c = mix(c, c * vec3(1.30, 1.22, 1.15) + 0.02, ch * 0.5 * k); c = mix(c, vec3(0.42, 0.42, 0.43) * (0.7 + 0.5 * a.r), (1.0 - f) * 0.32 * k * smoothstep(0.3, 0.7, b.b)); c = mix(c, vec3(0.62, 0.63, 0.64), 0.30 * smoothstep(0.62, 0.86, sfT(0.25).b * 0.7 + b.b * 0.3) * k); sfR = 0.92 - 0.14 * f * s.b; sfH += k * (f * (a.g * 0.0007 + s.b * 0.0010 + b.b * 0.0012) - pit * 0.0018 + (1.0 - f) * a.g * 0.0010 - ch * 0.0012); }
+          else if (li == 4) { vec4 b = sfT(1.0); vec2 ce = floor(hUV * 3.0); float id = hH(ce + 0.5); c *= 1.0 + k * (0.16 * (id - 0.5) + 0.10 * (b.b - 0.5)); float cr = smoothstep(0.78, 0.86, hH(ce + 7.5)) * sfT(0.5).a; c *= 1.0 - 0.55 * cr * k; sfR = 0.20 + 0.22 * b.b; hTl = k * (vec2(id, hH(ce + 3.5)) - 0.5) * 0.045; sfH += k * (b.b * 0.0004 - cr * 0.0010); }   // glazed tiles, no two of them quite in one plane
+          else if (li == 5) { sfConcrete(k, uy, c); sfR = 0.74; float v = sfS(vec2(0.5, 4.0)).b; c *= 1.0 + k * 0.10 * (v - 0.5); }
+          else if (li == 6 || li == 15) { sfConcrete(k, uy, c); vec4 g = sfT(1.0); float ex = smoothstep(0.38, 0.62, sfT(0.25).b + (li == 15 ? 0.25 : 0.0)), st = smoothstep(0.2, 0.6, g.g) * ex; c *= mix(1.0, (0.62 + 0.75 * g.r) * (0.62 + 0.5 * st), 0.62 * k * ex); sfH += k * ex * g.g * 0.0034; }   // crushed stone showing through the face of a panel
+          else if (li == 7 || li > 11) sfPaint(k, uy, li == 12 ? -1.0 : -0.10, c);
+          else if (li == 8) sfWood(k, c);
+          else if (li == 9) sfGranite(k, 0.75, c);
+          else if (li == 11) sfSnow(k, c);
+          diffuseColor.rgb = c; }
 #endif
         if (lay == 0.0 && dot(diffuseColor.rgb, vec3(0.33)) < 0.12) { float up = (vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), 0.0) * viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.95), smoothstep(0.62, 0.86, up + (hN(vec2(vWP.x * 5.0 + vWP.y * 3.0, vWP.z * 5.0)) - 0.5) * 0.5)); }   // snow lies on bronze shoulders
         if (lay != 11.0 && lay < 12.5) { float sk = hN(vec2(h * 5.5, 1.0 + floor(vWP.y / 2.9))), fy = fract(vWP.y / 2.9); diffuseColor.rgb *= 1.0 - 0.20 * smoothstep(0.62, 0.95, sk) * smoothstep(0.05, 0.75, fy) * hN(vec2(h * 14.0, vWP.y * 0.7));   // dark tongues of water under the sills
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.80, 0.78), 0.22 * smoothstep(0.70, 0.95, hN(vec2(h * 0.9 + 11.0, vWP.y * 0.55))) * (0.5 + 0.5 * hN(vec2(h * 7.0, vWP.y * 6.0))));   // salt coming out of the masonry
           float up = (vec4(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), 0.0) * viewMatrix).y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.87, 0.90, 0.955), smoothstep(0.70, 0.86, up + 0.08 * hN(vec2(vWP.x, vWP.z) * 7.0))); }   // snow on ledges
         float dr = hN(vec2(h * 1.7, 3.0)) * 0.30 + hN(vec2(h * 9.0, vWP.y * 9.0)) * 0.16; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.91, 0.96), w * 0.9 * smoothstep(dr + 0.05, dr - 0.07, vWP.y)); }   // snow blown against the foot of the wall`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hT.a;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = hT.a; if (sfR >= 0.0) roughnessFactor = mix(roughnessFactor, sfR, hSW);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (sfM > 0.0) metalnessFactor = mix(metalnessFactor, sfM, hSW);')
       .replace('#include <normal_fragment_maps>', `#ifndef LOWQ
         float fD = length(vViewPosition); if (fD < 60.0) { vec3 mN = textureGrad(tN, vec3(hUV, lay), hG0, hG1).xyz * 2.0 - 1.0; mN.xy *= 1.35 * (1.0 - smoothstep(30.0, 60.0, fD)); normal = normalize(mat3(hTt, hBt, hNn) * mN); }
-        if (fD < 13.0) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dFdx(hGr) * r1 + dFdy(hGr) * r2)); }
+        if (hSW > 0.0) { normal = normalize(normal + hTl.x * hTt + hTl.y * hBt); if (fD < 14.0) { sfH *= 1.0 - smoothstep(7.0, 14.0, fD); normal = sfBump(normal, vViewPosition); } }
 #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 #if !defined(LOWQ) && NUM_DIR_LIGHTS > 0
       if (hSh > 0.0 && uPom > 0.5) { vec3 L = directionalLights[0].direction; float lz = dot(L, hNn); if (lz > 0.02) { vec2 st = vec2(dot(L, hTt), dot(L, hBt)) / max(lz, 0.2) * uDp[int(lay)] / 7.0; float s = 0.0, z = 1.0 - hHt; for (int i = 1; i < 7; i++) { float q = float(i) / 7.0; s = max(s, (z * (1.0 - q) - (1.0 - textureGrad(tN, vec3(hUV + st * float(i) * z, lay), hG0, hG1).a)) * (1.3 - q)); } reflectedLight.directDiffuse *= mix(1.0, 1.0 - smoothstep(0.03, 0.22, s) * 0.8, hSh); reflectedLight.directSpecular *= 1.0 - smoothstep(0.03, 0.2, s) * hSh; } }   // bricks throw shadows into the joints
