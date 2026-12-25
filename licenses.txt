@@ -76,6 +76,86 @@ The pictures were rendered for this project in Blender. Furniture models under C
 == Saloons and cabs of the public transport (salon/) ==
 Modelled for this project.
 
+== Stairwell and flat (flat.js, flat/) ==
+The rooms, stairs, doors, wallpaper and carpet patterns, papers on the walls and the light are made for this project; the flat, its number and its people are invented.
+Things in the rooms are based on the following models from Sketchfab, each under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ .
+CHANGED here: scaled and turned, number of polygons reduced, textures made smaller and packed together, some recoloured, some parts replaced or left out, light computed into them.
+""Saturnas" vacuum cleaner" by Sergey.Khanin - https://sketchfab.com/3d-models/f233571565c5443185a8054a3579e456
+"(Game Ready Free) Bread Loaf / Буханка хлеба" by Igrodev - https://sketchfab.com/3d-models/daf4801f72ae4f9eba9c338afbbb2926
+"12 Old Books" by pxdrosilva - https://sketchfab.com/3d-models/d845597f22d8454cb9775dc8018bc5a8
+"1950s Wall Clock" by AleixoAlonso - https://sketchfab.com/3d-models/9bd21849d1d04837b4a317d1d5ac6a9e
+"80's Washing Machine" by amt16 - https://sketchfab.com/3d-models/0c08beede3244763a0553ce50ecbc128
+"Alarm-clock VITYAZ(Будильник Витязь)" by medvedprived18 - https://sketchfab.com/3d-models/215a41d8b6d44ecdbd70cc9680c0f585
+"Broom" by topazdragon117 - https://sketchfab.com/3d-models/addb9901772f488eac5476b1feb60914
+"Camera Kiev-4AM + Helios" by MiViz - https://sketchfab.com/3d-models/6932f08350dc47179ec8dd1ac0d18ce8
+"Canned stew from USSR" by mafroz - https://sketchfab.com/3d-models/5a518840fd9e48cebfeae70a17021c93
+"Chair" by ilyafom1 - https://sketchfab.com/3d-models/9e3a202ac8ac4fd58bdd096fd7d6fc62
+"Coat Rack" by Whostea - https://sketchfab.com/3d-models/72e821fc75d9473183a63d548959693b
+"Condensed milk from USSR" by mafroz - https://sketchfab.com/3d-models/982d326c8d8a42009db8958ed9614324
+"Cup holder, USSR" by net_3d - https://sketchfab.com/3d-models/4ab354a28e1e45b09df8935613d75b4b
+"Day 19 - Sled" by LillyTr - https://sketchfab.com/3d-models/9914be12d3a24db8abc6f6a621403045
+"Detalised Stool (have texture's)" by BerBer0s - https://sketchfab.com/3d-models/2fe5b128577244c9b6f262b20606120d
+"Dirty Toilet" by shedmon - https://sketchfab.com/3d-models/389d5427a1f344c4aa4883ec5a6aaf05
+"Faucet" by dianawieting - https://sketchfab.com/3d-models/8de97dab517e4077b73fc56bd7ce6838
+"Freebie - Game Art: Acoustic Guitar" by filip.alecsandru - https://sketchfab.com/3d-models/759c7a679ee549d89e6d222fbae5f777
+"Game-ready PBR padlock" by NollieInward - https://sketchfab.com/3d-models/ffa837e22c384798956385c1deefaa15
+"house slippers" by headless_christ - https://sketchfab.com/3d-models/ac25fc96e7ff4c138d8503b1072b7ea3
+"Japanese Tea Set" by juyo - https://sketchfab.com/3d-models/99c0bcbb59fa4efebbb918df747e86a5
+"Kirza Boots" by unwave - https://sketchfab.com/3d-models/fac9f2745c0f47f5b4e63e2aaf8228f8
+"Kitchen Sink" by hippostance - https://sketchfab.com/3d-models/504248ed68e3480a807aced6f002b2d5
+"Matryoshka doll" by FFeller - https://sketchfab.com/3d-models/1db8dacfd0434b74ae06ccc37fa231f8
+"Melodija 105" by warkarma - https://sketchfab.com/3d-models/dce5a98e2e3c4d5bb6ffa09adc57d2e8
+"Metal Bed Frame" by kuuttisiitonen - https://sketchfab.com/3d-models/5e22458c087f499fad020ffdb47454f3
+"Metal Cup (WW2 Style cup, vintage)" by warkarma - https://sketchfab.com/3d-models/d70c2777df9e4971a7303a6d9da2dd97
+"nightstand" by ilyafom1 - https://sketchfab.com/3d-models/ac166ce0807345a385b051b06f7960f1
+"Old books | Free Download" by JonParrish - https://sketchfab.com/3d-models/762764cc5a9f4f9d8e099eb2d493a2b9
+"Old Desk Lamp" by maxencerouillet - https://sketchfab.com/3d-models/693529b6817a4632bc812394a48f06b0
+"Old Fridge" by sergeilihandristov - https://sketchfab.com/3d-models/6b2862c241754f5d81690e8664e41091
+"Old Frying Pan" by GameDevNick - https://sketchfab.com/3d-models/dbac7c1a1a5f4b79a1cb8bdacdd42aff
+"Old Radiator" by thethieme - https://sketchfab.com/3d-models/8a1a2e0263aa401591c1e87d824a79ef
+"Old Russian wardrobe in 1983" by PauleMenson - https://sketchfab.com/3d-models/df9468a8d1bd4a14bb9b916ae59caf70
+"Old Rusted Bucket v3" by GameDevNick - https://sketchfab.com/3d-models/ca0755cc9e2d4dfd920e51b6ca9e1243
+"old soviet color-tv Rubin c-266D" by Lyohez - https://sketchfab.com/3d-models/e4c1591cd52c49c0b51f7a36f93fb73e
+"Old Soviet school chair" by DOMNIN - https://sketchfab.com/3d-models/7d2871c875424f0ab0cf297618e88a91
+"Old Soviet teapot" by Amagitsune - https://sketchfab.com/3d-models/9b087673052446299e6decda222a42da
+"Old TV Gorizont 204" by valentin321 - https://sketchfab.com/3d-models/dad0337f7acb41dda779cc953219b635
+"Old USSR bath" by TheUnrealFaiZ - https://sketchfab.com/3d-models/4a37f0744b7043c0b52253d9cba02fbc
+"old ussr radio "Океан 214"" by Airmaster - https://sketchfab.com/3d-models/8fa526225e3e4c3eae4005e91d2b7938
+"Old wall clock" by sergeilihandristov - https://sketchfab.com/3d-models/8d4f6e10805649a38aade802c45b09ee
+"Pan (кастрюля)" by Tim0 - https://sketchfab.com/3d-models/f01d3d83f83048619740dcc4aa64dd34
+"Phone VEF TA 68" by mne1pox - https://sketchfab.com/3d-models/c848036e1d5f455797476659dfd12b06
+"Piano" by filthycent - https://sketchfab.com/3d-models/1b6a4e6db7c64b6fa932b189aa694874
+"Pillow" by stefevr - https://sketchfab.com/3d-models/287c3f62c2b04a3585e2efe26678b8a6
+"Pot" by ilyafom1 - https://sketchfab.com/3d-models/a5290729b4ec47479f5a2cbc24e36a43
+"Potted Plant" by laanita - https://sketchfab.com/3d-models/83986836419445edb3e507b9eb0c786b
+"Ricatech PR85 80 's Radio Cassette" by mariadelmarmartinez - https://sketchfab.com/3d-models/c79d1be9b9a0478993bee32c63231a88
+"Rusty Bicycle" by zachiar - https://sketchfab.com/3d-models/08d23d386ea54399bf56e5f01a392674
+"Rusty gas stove" by Carlos_ZM - https://sketchfab.com/3d-models/e1372c9d42d34d78bf03d98b744cc147
+"Samovar" by tomich516 - https://sketchfab.com/3d-models/83499690f2c243b2ab67458bc1eb8955
+"Sideboard" by poems_obj - https://sketchfab.com/3d-models/18c9781b883846fc9eaab6b2cfa8a654
+"Simple Soviet Wooden Chair" by temp0.crazy - https://sketchfab.com/3d-models/30861044fa0d4d0b858cdc9eaa843af4
+"Sink" by kifir - https://sketchfab.com/3d-models/29eae075fd384a03aa0e4cb06d9794df
+"Sleeping Cat On The Bed 1 - 3D scan" by albentan2012 - https://sketchfab.com/3d-models/ae07a741be6944e8ba5e2657069d3aaf
+"Soviet Electric Outlets set 01" by owring - https://sketchfab.com/3d-models/b6848fe2135149d68912c0bdb9a77717
+"Soviet Era Apartment Building Mailbox" by TomasKiniulis - https://sketchfab.com/3d-models/ccbdc1432d4b4433a02e42490a473a9e
+"soviet furniture" by sanya.dany.dolinskiy - https://sketchfab.com/3d-models/511979282b0d497d87fc9d874ac320de
+"Soviet Kettle" by ivapaland - https://sketchfab.com/3d-models/7689b0f5bd7748ffaaf378ccf977699a
+"Tea Set 01 4k" by mohamedhussien - https://sketchfab.com/3d-models/ac008c91113c43eba601fba6bc62d54a
+"Teddy Bear" by schmoldt.art - https://sketchfab.com/3d-models/f7f6c575184e4b95b43f2e5fd9cebe4c
+"Towel Rail" by maestronoov - https://sketchfab.com/3d-models/4a6f56c65d8645479c2194fbe6a9a5c2
+"VCR (Hanseatic VCR 200)" by AleixoAlonso - https://sketchfab.com/3d-models/5b9c01beba1a41728872c2429edbda9d
+"VHS" by Terizmeh - https://sketchfab.com/3d-models/c11a8596c3314677a8b9321e141de275
+"Vintage ashtray" by Aartee - https://sketchfab.com/3d-models/9d494c03111e42cbb558d3446fbd9dbd
+"Vintage sewing machine" by halilkantarci - https://sketchfab.com/3d-models/4f6c74f9f904439b8554078d1be14821
+"White Towel" by anezka - https://sketchfab.com/3d-models/35b76b90614d49a3aa92eeeb6afec60f
+"Wooden Chess Set" by cmzw - https://sketchfab.com/3d-models/90151fb0fb294e56b45e52b001a884db
+"Wooden Cutting Board" by GameDevNick - https://sketchfab.com/3d-models/5a1c3385222a4f35b208faad2837c5c9
+"Кресло СССР | USSR" by gradislav23 - https://sketchfab.com/3d-models/2940f09e319a44d3bab3b4793346e811
+"Советский диван | USSR Sofa" by gradislav23 - https://sketchfab.com/3d-models/1fad5a06682c4c3b84059233f12923f1
+Surface textures, changed in colour and combined with drawn patterns, all CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+Poly Haven (https://polyhaven.com/textures): Brown Leather, Concrete Floor Worn 02, Curly Teddy Natural, Floral Jacquard, Herringbone Parquet, Rosewood Veneer 1, Sapele Veneer, Terry Cloth, Velour Velvet, Wood Floor Worn
+ambientCG (https://ambientcg.com): Carpet013, Carpet015, Chipboard003, Concrete034, Fabric026, Fabric029, Fabric045, Leather010, Leather034A, PaintedMetal012, PaintedPlaster012, PaintedPlaster015, PaintedPlaster017, PaintedWood006A, PaintedWood009A, PaintedWood009C, Paper001, Plaster001, Plaster003, Rust004, Terrazzo005, Tiles107, Wallpaper001A
+
 == Animals (animals.js, zoo/) ==
 Dogs and the fox (husky, hound, mastiff, fox in zoo/animals.json; zoo/*.jpg): from 0 A.D., (c) Wildfire Games, http://www.wildfiregames.com/ , https://github.com/0ad/0ad
 Creative Commons Attribution-Share Alike 3.0, http://creativecommons.org/licenses/by-sa/3.0/
