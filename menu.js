@@ -32,6 +32,7 @@ const KEYS = {
   ski: ['На лыжах', ['W', 'толкаться'], ['A D', 'повернуть'], ['S', 'тормозить'], ['Пробел', 'прыжок'], ['C', 'вид'], ['L', 'другая горка'], ['K', 'снять лыжи']],
   bus: ['Водитель автобуса', ['W', 'ехать'], ['S', 'тормозить'], ['H', 'сигнал'], ['E', 'двери']],
   ride: ['В транспорте и метро', ['W A S D', 'ходить по салону'], ['Мышь', 'осмотреться'], ['E', 'войти, сесть, встать, выйти']],
+  home: ['Дома и в подъезде', ['W A S D', 'идти'], ['Мышь', 'посмотреть на предмет'], ['E', 'открыть, включить, взять, позвонить'], ['Shift', 'быстрее']],
 };
 const ALL = ['В любой момент', ['Tab', 'меню города'], ['G', 'карта, поиск, перенестись'], ['T', 'подогнать машину'], ['K', 'надеть лыжи'], ['L', 'на лыжную горку'], ['1', 'новогодний вечер'], ['2', 'альбом города'], ['4', 'дневник города'], ['3', 'магазин и дом'], ['I', 'работа'], ['V', 'фотография'], ['J', 'салют'], ['N', 'время суток'], ['B', 'погода'], ['M', 'звук'], ['P', 'качество графики'], ['U', 'скрыть надписи'], ['O', 'настройки'], ['Esc', 'пауза']];
 const TILES = [['Куда отправиться', ['map', 'Карта и поиск', 'G'], ['car', 'Машину ко мне', 'T'], ['story', 'Новогодний вечер', '1'], ['shop', 'Магазин и дом', '3'], ['work', 'Работа', 'I'], ['hill', 'На лыжную горку', 'L']],
@@ -39,14 +40,14 @@ const TILES = [['Куда отправиться', ['map', 'Карта и пои
   ['Город и игра', ['time', 'Время суток', 'N'], ['wx', 'Погода', 'B'], ['keys', 'Все клавиши', 'F1'], ['set', 'Настройки', 'O'], ['pause', 'Пауза', 'Esc']]];
 const el = (q, c, x) => { const e = document.createElement(q); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const caps = (box, k) => { for (const q of k.split(' ')) box.append(el('kbd', '', q)); return box; };
-export function keyTable(box) { for (const [h, ...L] of [...Object.values(KEYS).slice(0, 3), KEYS.ride, ALL, KEYS.bus]) { const s = el('div', 'kt'); s.append(el('h3', '', h)); for (const [k, t] of L) { const r = el('p'); r.append(caps(el('span'), k), el('em', '', t)); s.append(r); } box.append(s); } }
+export function keyTable(box) { for (const [h, ...L] of [...Object.values(KEYS).slice(0, 3), KEYS.ride, KEYS.home, ALL, KEYS.bus]) { const s = el('div', 'kt'); s.append(el('h3', '', h)); for (const [k, t] of L) { const r = el('p'); r.append(caps(el('span'), k), el('em', '', t)); s.append(r); } box.append(s); } }
 // a hint that begins with a key shows it as a key; the text itself may hold names from the map, so it is never read as html
 export function hintText(box, t) { if (box._t === t && box.textContent) return; box._t = t; const m = /^(E) — (.*)$/s.exec(t); box.textContent = ''; if (m) { const s = m[2]; box.append(el('kbd', '', m[1]), s[0].toUpperCase() + s.slice(1)); } else box.textContent = t; }
 export function createHelp({ canvas, isTouch, started, busy, paused, mode, act, lock, release, player, yaw, far, driving }) {
   const $ = id => document.getElementById(id), bar = $('keys'), menu = $('dm'), tip = $('tip'), seen = new Set(); let now = '', barT = 0, open = false, noLock = false;
   document.addEventListener('pointerlockerror', () => { noLock = true; });
   // ---- the line of keys at the bottom: in full when the situation is new, then only the way to the menu
-  const draw = full => { bar.textContent = ''; bar.classList.toggle('full', full); const L = full ? KEYS[now].slice(1) : [], row = (k, t) => { const r = el('span'); caps(r, k); r.append(t); bar.append(r); }; for (const [k, t] of L) row(k, k === 'Мышь' && noLock ? 'с нажатой кнопкой: осмотреться' : t); row('Tab', 'меню'); if (!full) { row('G', 'карта'); row('F1', 'клавиши'); } };
+  const draw = full => { bar.textContent = ''; bar.classList.toggle('full', full); const L = full ? KEYS[now].slice(1) : [], row = (k, t) => { const r = el('span'); caps(r, k); r.append(t); bar.append(r); }; for (const [k, t] of L) row(k, k === 'Мышь' && noLock ? 'с нажатой кнопкой: ' + t : t); row('Tab', 'меню'); if (!full) { row('G', 'карта'); row('F1', 'клавиши'); } };
   // ---- the menu of the city
   if (!isTouch) { const box = el('div'); box.append(el('h2', '', 'Меню города')); const grid = el('div', 'g'); for (const [h, ...L] of TILES) { const c = el('div'); c.append(el('h3', '', h)); for (const [a, t, k] of L) { const b = el('button'); b.type = 'button'; b.dataset.a = a; b.append(el('span', '', t), el('kbd', '', k)); b.onclick = () => { show(false); act(a); if (!busy() && !paused()) lock(); }; c.append(b); } grid.append(c); } box.append(grid, el('p', 'n', 'Мышью или стрелками и Enter. Закрыть: Tab или Esc')); menu.append(box); menu.addEventListener('click', e => { if (e.target === menu) { show(false); lock(); } }); }
   const show = v => { if (v === open || v && (!started() || busy() || paused())) return; open = v; menu.classList.toggle('on', v); if (v) { release(); menu.querySelector('button').focus({ preventScroll: true }); } else document.activeElement?.blur?.(); };

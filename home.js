@@ -50,5 +50,7 @@ export function createHome(W) {
   function show(on, t) { if (on && !W.can()) return; open = on; if (t) tab = t; pan.classList.toggle('on', on); W.opened(on); if (on) draw(); }
   addEventListener('keydown', e => { if (e.repeat || e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'Escape' && open) show(false); });
   const look = () => { const q = find('wear', S.wear); return { c: q[3], t: q[4] }; };
-  return { S, W, room, show, look, makeTree, twinkle, entrance, get at() { return at; }, set at(v) { at = v; }, get open() { return open; }, apply() { W.setLook(look()); W.setSki(find('ski', S.ski)); if (S.car !== 'c3' || S.paint) W.setCar(find('car', S.car)[3], PAINT[S.paint][1]); }, setTree() { S.tree = 1; save(); FLAT.dress(); }, touch() { FLAT.dress(); } };
+  // the lights of a tree on and off
+  const treeLights = (g, on) => g.traverse(o => { if (o.isMesh && bulbM.includes(o.material)) o.visible = !!on; });
+  return { S, W, room, treeLights, show, look, makeTree, twinkle, entrance, get at() { return at; }, set at(v) { at = v; }, get open() { return open; }, apply() { W.setLook(look()); W.setSki(find('ski', S.ski)); if (S.car !== 'c3' || S.paint) W.setCar(find('car', S.car)[3], PAINT[S.paint][1]); }, setTree() { S.tree = 1; save(); FLAT.dress(); }, touch() { FLAT.dress(); } };
 }

@@ -1,6 +1,6 @@
 3D models used in this game (all modified: retextured, simplified, re-dressed)
 
-== People: Microsoft Rocketbox Avatar Library, https://github.com/microsoft/Microsoft-Rocketbox ==
+== People: Microsoft Rocketbox Avatar Library, https://github.com/microsoft/Microsoft-Rocketbox ==   (passers-by with winter clothes added; the neighbours of the house, ppl/home.*, in their own clothes, recoloured)
 MIT License
 
 Copyright (c) 2020 Microsoft
@@ -37,7 +37,7 @@ vaz04: "VAZ-2104 FREE", SevKa, https://sketchfab.com/3d-models/ba563a31b4754a66a
 uaz: "Uaz 452", egelsky, https://sketchfab.com/3d-models/4f45aa2e9180437b9687b3d567069ca9
 Van: Webots MercedesBenzSprinter, https://github.com/cyberbotics/webots - Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0; badges removed
 
-== Heads of the elderly (ppl/elder_*) ==
+== Heads of the elderly (ppl/elder_*, ppl/home.*) ==
 Heads by skullvez, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. CHANGED here: blended with one another and aged (the grandmothers are such blends), fitted to the bodies, headwear and clothes added.
 "Old Man Clem", https://sketchfab.com/3d-models/a2a64ad5132e41ae9a531fcd116230c0
 "Old Man Jasper", https://sketchfab.com/3d-models/ee452cc4907a445a839f33f4fb26383e
