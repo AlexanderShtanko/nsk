@@ -59,7 +59,7 @@ export function createBand(AC, dest, white, id) {
 }
 
 export function createRadio({ getAC, getAud, isMuted, info, say, text, toast }) {
-  let cur = 0, vol = 0.55, B = null, bus = null, duck = null, fl = null, T = null, on = false, talk = 0, seed = Date.now() / 1000 | 0, wasT = 0, played = 0, muf = 0;
+  let cur = 0, vol = 0.55, B = null, bus = null, duck = null, fl = null, T = null, on = false, talk = 0, lowT = 0, seed = Date.now() / 1000 | 0, wasT = 0, played = 0, muf = 0;
   try { const v = localStorage.getItem('zael-radio'); if (v !== null && +v >= -1 && +v < STATIONS.length) cur = +v; const w = localStorage.getItem('zael-radiovol'); if (w !== null && +w >= 0 && +w <= 1) vol = +w; } catch (e) {}
   const two = v => String(v).padStart(2, '0'), pl = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c;
   function boot() { const AC = getAC(), A = getAud(); if (bus || !AC || !A) return !!bus; bus = AC.createGain(); bus.gain.value = 0; duck = AC.createGain(); fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 9000; duck.connect(fl); fl.connect(bus); bus.connect(A.masterNode); return true; }
@@ -79,14 +79,14 @@ export function createRadio({ getAC, getAud, isMuted, info, say, text, toast }) 
   function show(intro) { const id = STATIONS[cur].id, { hour: hr, weather: wx } = info(), A = SHOWS.filter(s => s.st.includes(id) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1])) && (!s.wx || s.wx.includes(wx)));   // a programme goes out only at its own hours and in its own weather
     if (!A.length) return; nShow[id] = nShow[id] === undefined ? Math.random() * A.length | 0 : (nShow[id] + 1) % A.length; const s = A[nShow[id]]; speak([...intro, ['B', SAY.show], ...s.L], s); toast(`📻 ${STATIONS[cur].n}: «${s.n}»`); }
   const label = () => cur < 0 ? { n: 'Радио выключено', fm: '', tr: '' } : { n: STATIONS[cur].n, fm: STATIONS[cur].fm, tr: P && P.show ? P.show.n : T ? T.n : '' };
-  return { label, get cur() { return cur; }, get vol() { return vol; }, setVol(v) { vol = v; try { localStorage.setItem('zael-radiovol', v); } catch (e) {} },
+  return { label, low(s) { const AC = getAC(); if (AC) lowT = AC.currentTime + s; }, get cur() { return cur; }, get vol() { return vol; }, setVol(v) { vol = v; try { localStorage.setItem('zael-radiovol', v); } catch (e) {} },
     set(i) { cur = i; played = 0; try { localStorage.setItem('zael-radio', cur); } catch (e) {} if (on && boot()) tune(); const L = label(); toast(cur < 0 ? 'Радио выключено' : `♪ ${L.n} ${L.fm} — ${STATIONS[cur].st}`); }, get talking() { return P && P.show ? P.show.n : ''; }, get ready() { return !!rec; }, play(n) { nShow[STATIONS[cur].id] = n - 1; show([]); }, next() { this.set(cur + 1 >= STATIONS.length ? -1 : cur + 1); },
     // where: 0 nowhere, 1 in the car, 2 quiet music under the ceiling of a shop
     update(where) { const AC = getAC(); if (!AC || AC.state !== 'running') return; const m = where === 2 ? 1 : 0, want = where === 2 || where === 1 && cur >= 0; if (!want && !on) return; if (!boot()) return; const t = AC.currentTime;
       if (want && !m) load(); if (want && (!on || m !== muf)) { on = true; muf = m; fl.frequency.value = m ? 1500 : 9000; tune(); } if (!want) { on = false; muf = 0; hush(); bus.gain.setTargetAtTime(0, t, 0.15); tune(); T = null; return; }
       bus.gain.setTargetAtTime(isMuted() ? 0 : m ? 0.12 : vol, t, 0.2); if (wasT && t - wasT > 3 && T) T.t = Math.max(T.t, t + 0.2); wasT = t; if (!T) { tune(); if (!T) return; }
       const tk = !m && STATIONS[cur].id === 'talk'; if (!m) talkOn(t); if (tk && !P && t > gap && (rec || t > gap + 6)) show(songs++ % 3 === 1 ? announce(0) : []);
-      duck.gain.setTargetAtTime(P ? P.show ? 0.1 : 0.25 : 1, t, 0.25); if (P && P.show && !tk && T) { if (!T.end) T.t = Math.max(T.t, t + 0.4); return; }   // music stations fall silent for a programme, the talk station keeps a quiet tune under it
+      duck.gain.setTargetAtTime((P ? P.show ? 0.1 : 0.25 : 1) * (t < lowT ? 0.3 : 1), t, t < lowT ? 0.08 : 0.25); if (P && P.show && !tk && T) { if (!T.end) T.t = Math.max(T.t, t + 0.4); return; }   // music stations fall silent for a programme, the talk station keeps a quiet tune under it
       if (T.end) { if (t > T.end) { played++; next(T.out); T.t = t + 0.4; if (!m && !tk) { if (played % 3 === 2) show([]); else announce(0); } } return; }
       while (T && !T.end && T.t < t + 0.7) { if (T.t < t) T.t = t + 0.05; if (!B.bar(T)) T.end = T.t + 0.8; } } };
 }

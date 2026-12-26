@@ -58,5 +58,5 @@ export function createAlbum(W) {
   // a hint when one walks past a place that is not in the album yet
   let tk = 0; const told = {}; function update() { if (++tk % 45) return; if (!W.quiet()) for (const p of PLACES) { if (!p[4] || got[p[0]] || told[p[0]]) continue; if (dist(p) < Math.min(p[4] * 0.62, 130)) { told[p[0]] = 1; W.toast('Место для альбома: ' + p[1] + '. ' + (W.isTouch ? 'Снимите его: ☰ → Фотография' : 'V — сфотографировать'), 5200); break; } } }
   addEventListener('keydown', e => { if (e.repeat || e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; if (e.code === 'KeyY') show(!open); else if (e.code === 'Escape' && open) show(false); });
-  return { PLACES, N, show, shot, match, update, count, get open() { return open; }, pics: () => PLACES.filter(p => got[p[0]] && got[p[0]].t).map(p => ({ n: p[1], t: got[p[0]].t })) };
+  return { PLACES, N, show, shot, match, update, count, has: k => !!got[k], get open() { return open; }, pics: () => PLACES.filter(p => got[p[0]] && got[p[0]].t).map(p => ({ n: p[1], t: got[p[0]].t })) };
 }
