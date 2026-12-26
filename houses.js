@@ -1013,12 +1013,13 @@ uint hsh(uint a, uint f){ uint h = a * 1664525u + f * 1013904223u; h ^= h >> 15;
   function dropBlock(ch) { const c = cells.get(ch); if (!c) return; cells.delete(ch); const S = new Set(c.hs); let n = 0; for (const H of list) if (!S.has(H)) list[n++] = H; list.length = n; for (const H of c.hs) { if (H.hi) drop(H); H.b.hd = null; H.b.h = H.b.h0; } root.remove(c.me); c.me.geometry.dispose(); }
   const recut = c => { const ix = c.me.geometry.index; let n = 0; for (const H of c.hs) if (H.far) { ix.array.set(c.full.subarray(H.i0, H.i1), n); n += H.i1 - H.i0; } ix.needsUpdate = true; c.me.geometry.setDrawRange(0, n); c.dirty = false; };
   const drop = H => { root.remove(H.hi); H.hi.children.forEach(m => m.geometry.dispose()); H.hi = null; }, far = (H, v) => { if (H.far !== v) { H.far = v; H.cell.dirty = true; } };
-  // detailed models are made a few milliseconds per frame, the nearest first
+  // detailed models are made a few milliseconds per frame, the nearest first; the list of all houses is only gone through now and then
+  let turn = 0, lx = 1e9, lz = 1e9, cur = null, lh = null;
   return { archesOf, addBlock, dropBlock, list, cells, stat: { spec: list.filter(H => SPEC[H.b.i]).length, twins: nTwin }, mats: [matWall, matWin, matLo], matWin, ROOM,
-    update(x, z, R, hidden, dkOn, view = 900, ms = 4) { root.visible = !hidden; if (hidden) return false; U.uEm.value = matWin.emissiveIntensity; let job = null, jd = 1e9, ch = false; const t0 = performance.now();
-      for (const H of list) { const b = H.b, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)); H.d = d; if (H.s.dk) { far(H, !dkOn); continue; } if (LM[b.i] && !LMN.has(b.i)) { far(H, true); continue; }
+    update(x, z, R, hidden, dkOn, view = 900, ms = 3) { root.visible = !hidden; if (hidden) return false; U.uEm.value = matWin.emissiveIntensity; let job = null, jd = 1e9, ch = false; const t0 = performance.now(), key = R + ':' + dkOn + ':' + list.length;
+      const full = ms > 4 || ++turn % 8 === 0 || key !== lh || Math.abs(x - lx) + Math.abs(z - lz) > 4 || cur && !cur.gen; if (!full) job = cur; else { lx = x; lz = z; lh = key; for (const H of list) { const b = H.b, d = Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)); H.d = d; if (H.s.dk) { far(H, !dkOn); continue; } if (LM[b.i] && !LMN.has(b.i)) { far(H, true); continue; }
         if (!H.hi && d < R && d < jd) { jd = d; job = H; } if (H.gen && d > R * 1.3) H.gen = null;
-        if (H.hi) { if (d > R * 1.6) { drop(H); far(H, true); } else { const v = d < R * 1.2; if (H.hi.visible !== v) { H.hi.visible = v; ch = true; } far(H, !v); } } }
-      if (job) { const g = job.gen || (job.gen = LM[job.b.i] ? buildLm(job) : build(job)); let q; do q = g.next(); while (!q.done && performance.now() - t0 < ms); if (q.done) { job.gen = null; job.hi = q.value; q.value.updateMatrixWorld(true); root.add(q.value); far(job, false); ch = true; } }
-      for (const c of cells.values()) { c.me.visible = Math.hypot(c.s.center.x - x, c.s.center.z - z) < view + c.s.radius; if (c.dirty) { recut(c); ch = true; } } return ch || !!job; } };
+        if (H.hi) { if (d > R * 1.6) { drop(H); far(H, true); } else { const v = d < R * 1.2; if (H.hi.visible !== v) { H.hi.visible = v; ch = true; } far(H, !v); } } } }
+      cur = job; if (job) { const g = job.gen || (job.gen = LM[job.b.i] ? buildLm(job) : build(job)); let q; do q = g.next(); while (!q.done && performance.now() - t0 < ms); if (q.done) { job.gen = null; job.hi = q.value; q.value.updateMatrixWorld(true); root.add(q.value); far(job, false); ch = true; cur = null; } }
+      if (full || ch) for (const c of cells.values()) { c.me.visible = Math.hypot(c.s.center.x - x, c.s.center.z - z) < view + c.s.radius; if (c.dirty) { recut(c); ch = true; } } return ch; } };
 }
