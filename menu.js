@@ -20,7 +20,8 @@ export function createMenu({ canvas, isTouch, started, busy, paused, setPaused, 
   { const b = $('setR'), t = b.textContent; let armed = 0; b.onclick = () => { if (Date.now() - armed > 6000) { armed = Date.now(); b.textContent = 'Точно стереть всё?'; setTimeout(() => { b.textContent = t; }, 6000); return; } window.noSave = true; try { for (const k of Object.keys(localStorage)) if (k.startsWith('zael-')) localStorage.removeItem(k); } catch (e) {} location.reload(); }; }
   A.addEventListener('click', e => { if (e.target === A) about(false); });
   // Esc gives the mouse back to the system: that is a pause, unless a panel asked for the mouse
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) setTimeout(() => { if (started() && !document.pointerLockElement && !busy() && !A.classList.contains('on')) pause(true); }, 120); });
+  let own = false; const exit = document.exitPointerLock && document.exitPointerLock.bind(document); if (exit) document.exitPointerLock = () => { if (document.pointerLockElement) own = true; exit(); };
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) return; if (own) { own = false; return; } setTimeout(() => { if (started() && !document.pointerLockElement && !busy() && !A.classList.contains('on')) pause(true); }, 120); });
   addEventListener('keydown', e => { const esc = e.code === 'Escape'; if (A.classList.contains('on')) { if (esc) about(false); if (e.key !== 'Tab' && !/^(Arrow|Page|Home|End|Space|Enter)/.test(e.code)) e.stopPropagation(); return; }
     if (e.repeat || !started()) return; if (paused()) { if (esc || e.code === 'KeyP' || e.code === 'Pause') pause(false, !esc); if (e.key !== 'Tab' && e.code !== 'Enter' && e.code !== 'Space') { e.stopImmediatePropagation(); } } else if ((esc || e.code === 'Pause') && !busy()) pause(true); }, true);
   return { pause, about, lock, get open() { return A.classList.contains('on'); } };
