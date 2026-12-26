@@ -4,11 +4,13 @@ const key = s => s.replace(/[«»„“"]/g, '').trim().toLowerCase();
 export function createVoice({ getAC, getAud, isMuted }) {
   let idx = null, state = 0; const pack = {}, buf = new Map(), live = new Set(); let ann = [], played = [];
   function load() { if (state) return; state = 1; const get = n => fetch('./voice/' + n + '.mp3').then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then(b => { pack[n] = b; }); fetch('./voice/index.json').then(r => r.json()).then(j => { idx = j; return Promise.all([get('f'), get('m')]).then(() => get('a')); }).catch(e => { console.warn('voice', e.message); setTimeout(() => { state = 0; }, 20000); }); }
+  // the conversations of the New Year evening: fetched only when the evening begins
+  let ex = 0; function extra() { if (ex) return; ex = 1; fetch('./voice/s.mp3').then(r => { if (!r.ok) throw new Error('s'); return r.arrayBuffer(); }).then(b => { pack.s = b; }).catch(() => { setTimeout(() => { ex = 0; }, 20000); }); }
   const find = (v, t) => { const e = idx && idx[v] && idx[v][key(t)]; return e && pack[e[0]] ? e : null; };
   function decode(e) { const k = e[0] + e[1]; let p = buf.get(k); if (p) { buf.delete(k); buf.set(k, p); return p; } p = getAC().decodeAudioData(pack[e[0]].slice(e[1], e[1] + e[2])); buf.set(k, p); p.catch(() => buf.delete(k)); if (buf.size > 48) buf.delete(buf.keys().next().value); return p; }
   function start(b, at, vol, rate, pan) { const AC = getAC(), A = getAud(), s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); let o = g; if (pan && AC.createStereoPanner) { const p = AC.createStereoPanner(); p.pan.value = pan; g.connect(p); o = p; } o.connect(A.masterNode); s.start(at); live.add(s); s.onended = () => { live.delete(s); o.disconnect(); }; played.push(Math.round(b.duration * 100) / 100); if (played.length > 30) played.shift(); return s; }
   const ready = () => { const AC = getAC(); return AC && getAud() && AC.state === 'running' && !isMuted(); };
-  return { load, get ready() { return !!(idx && pack.a); }, get played() { return played; }, get live() { return live.size; }, find,
+  return { load, extra, get ready() { return !!(idx && pack.a); }, get played() { return played; }, get live() { return live.size; }, find,
     dur(t, v) { const e = find(v, t) || find(v === 'f' ? 'm' : 'f', t); return e ? e[3] / 0.95 : 0; },
     // v: 'f' woman, 'm' man, 'k' child; id gives every person a slightly different pitch
     say(t, v, id = 0, d = 3, pan = 0) {   // t may be the name of a recording of a telephone call (callKey in talk.js)
