@@ -184,7 +184,7 @@ document.body.classList.add('intro'); { const T = matchMedia('(pointer:coarse)')
 <script type="module">
 import * as THREE from './vendor.js';
 import { GLTFLoader } from './gltf.js';
-import { createHouses } from './houses.js';
+import { createHouses, FAROB } from './houses.js';
 import { createRooms } from './rooms.js';
 import { createMotion } from './motion.js';
 import { AIR, patchChunks, lightPass, farShadow, SKY_FS, SOUND } from './fx.js';
@@ -202,7 +202,7 @@ import { Rig, mkSkel, sit } from './pose.js';
 import { createLife, pgLayout } from './life.js';
 import { createSalon } from './salon.js';
 import { createAmbient } from './ambient.js';
-import { DB, deckS, deckQ, deckH, inDeck, initDeck, cutRoad, createBridges, RB, onRail, pierHit, UPY, OV, initOver, ovS, ovQ, ovH, ovAt, ovSame, ovAlong, cutUp } from './bridges.js';
+import { DB, deckS, deckQ, deckH, inDeck, initDeck, cutRoad, createBridges, RB, onRail, pierHit, UPY, OV, initOver, ovS, ovQ, ovH, ovAt, ovSame, ovAlong, cutUp, MPR } from './bridges.js';
 import { PLAZA, stairH, fenceAt } from './lenin.js';
 import { createLots, heap } from './lots.js';
 import { createPad } from './pad.js';
@@ -211,11 +211,11 @@ import { createVest, VD, GA } from './vest.js';
 import { createPhoto } from './photo.js';
 import { createTuner, installCull, lazyTree, mergeKids, guessLevel, CULL } from './tune.js';
 import { createMenu, createHelp, keyTable, hintText } from './menu.js';
-import { unpack } from './unpack.js';
-import { slim, lazy, keep, gpuOnly, normals, colors } from './mem.js';
+import { slim, lazy, keep, gpuOnly, normals, colors, unpack } from './mem.js';
 import { createRadio } from './radio.js';
 import { createTalk, festive } from './talk.js';
 import { createMarket } from './market.js';
+import { SIGHTS, TREES, POSTS, sightY } from './sights.js';
 import { createNewYear, TOWN, inTown, season, walkStreet } from './newyear.js';
 import { createJobs } from './jobs.js';
 import { createVoice } from './voice.js';
@@ -242,7 +242,7 @@ const ADDR = await fetch('./addr.json').then(r => r.json()).catch(() => ({ s: []
 
 const CH = 250;
 // the map: the right bank round Дуси Ковальчук 89, the left bank round площадь Маркса, and the head of the Октябрьский bridge between them
-const WC = [[0, 0, 5000], [-1500, 7800, 4500], [1700, 5200, 1300]], inW = (x, z, m = 0) => { for (const c of WC) { const r = c[2] + m, a = x - c[0], b = z - c[1]; if (a * a + b * b < r * r) return true; } return false; };
+const WC = [[0, 0, 5000], [-1500, 7800, 4500], [1700, 5200, 1300], [2800, 4250, 220]], inW = (x, z, m = 0) => { for (const c of WC) { const r = c[2] + m, a = x - c[0], b = z - c[1]; if (a * a + b * b < r * r) return true; } return false; };
 // ------------------------------------------------------------------ relief: height of the ground on an 8 m grid (Copernicus GLO-30, cleaned of houses and tree crowns, dk89/../README).
 // The whole game keeps counting on a flat map, y = height above the ground. The relief is added at the very end, in the vertex stage of every shader
 // (y += H(x, z), normals tilted to match), to the camera, the lamps and the culling, so everything that stands or drives follows the ground by itself.
@@ -416,11 +416,12 @@ function solidAt(x, z) { if (UG.solid(x, z)) return true;
   for (const b of l) { if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue; if (!pip(b.outer, x, z)) continue; let inHole = false; for (const h of b.holes) if (pip(h, x, z)) { inHole = true; break; } if (inHole) continue; if (inPassage(x, z)) continue; return true; }
   return false;
 }
-function obstAt(x, z, r) { if (fenceAt(x, z, Math.max(0.5, r - 0.8)) || shelterAt(x, z, 0.3)) return true; const c = chunks.get(ckey(Math.floor(x / CH) + 64, Math.floor(z / CH) + 64)); if (!c || !c.obst) return false; const o = c.obst;
+const inCells = (m, x, z, r) => { for (let a = Math.floor((x - r) / 5), a1 = Math.floor((x + r) / 5); a <= a1; a++) for (let b = Math.floor((z - r) / 5), b1 = Math.floor((z + r) / 5); b <= b1; b++) { const l = m.get(a * 65536 + b); if (l) for (let i = 0; i < l.length; i += 2) { const dx = l[i] - x, dz = l[i + 1] - z; if (dx * dx + dz * dz < r * r) return true; } } return false; };
+function obstAt(x, z, r) { if (fenceAt(x, z, Math.max(0.5, r - 0.8)) || shelterAt(x, z, 0.3) || FAROB.size && inCells(FAROB, x, z, r)) return true; const c = chunks.get(ckey(Math.floor(x / CH) + 64, Math.floor(z / CH) + 64)); if (!c || !c.obst) return false; const o = c.obst;
   if (o.length < 60 || !c.built) { for (let i = 0; i < o.length; i += 2) { const dx = o[i] - x, dz = o[i + 1] - z; if (dx * dx + dz * dz < r * r) return true; } return false; }
   if (c.og === undefined || c.on !== o.length) { c.og = new Map(); c.on = o.length; for (let i = 0; i < o.length; i += 2) { const k = Math.floor(o[i] / 5) * 65536 + Math.floor(o[i + 1] / 5), l = c.og.get(k); if (l) l.push(o[i], o[i + 1]); else c.og.set(k, [o[i], o[i + 1]]); } }   // a car park has thousands of them: looked up by squares of 5 m
-  for (let a = Math.floor((x - r) / 5), a1 = Math.floor((x + r) / 5); a <= a1; a++) for (let b = Math.floor((z - r) / 5), b1 = Math.floor((z + r) / 5); b <= b1; b++) { const l = c.og.get(a * 65536 + b); if (l) for (let i = 0; i < l.length; i += 2) { const dx = l[i] - x, dz = l[i + 1] - z; if (dx * dx + dz * dz < r * r) return true; } } return false; }
-let MK = null, NY = null, PL = null; const stH = (x, z) => stairH(x, z) || (PL ? PL.stepH(x, z) : 0);   // shops one can enter (market.js)
+  return inCells(c.og, x, z, r); }
+let MK = null, NY = null, PL = null; const stH = (x, z) => Math.max(0, sightY(x, z) - terrH(x, z)) || stairH(x, z) || (PL ? PL.stepH(x, z) : 0);   // shops one can enter (market.js)
 function blocked(x, z, r) {
   if (!inW(x, z, -15)) return true; if (MK && !player.dk && MK.hit(x, z, r)) return true; if (NY && !player.dk && NY.hit(x, z, r)) return true; if (PL && !player.dk && PL.hit(x, z, r)) return true;
   if (player.dk && ovAt(x, z)) return false;   // up on an overpass or a footbridge: the houses below are no obstacle
@@ -429,17 +430,18 @@ function blocked(x, z, r) {
 }
 // ---- trees, pois
 const LOTS = createLots(D, dec, hash2);
+for (const [x, z, k] of TREES) chunkAt(x, z).t.push(x, z, k); MPR.push(...POSTS);
 for (const u of [27, 38, 46, 60, 64.5, 69, 74, 84, 88.5, 93, 98, 109, 113, 118, 122.5, 127]) { const v = 5.6 + Math.sin(u * 7) * 0.7, x = 83.8 + 0.823 * u + 0.568 * v, z = -(87.76 + 0.568 * u - 0.823 * v); chunkAt(x, z).t.push(x, z, 3); }   // SPR91: the row of spruces before no. 91 (Street View)
 let nyPref = 0; try { nyPref = +(localStorage.getItem('zael-ny') || 0) || 0; } catch (e) {} const NYON0 = nyPref === 1 || !nyPref && season();   // New Year decorations: 0 by the calendar (December, January), 1 always, 2 never
 if (NYON0) PLAZA.push([[TOWN.p0, TOWN.q0], [TOWN.p1, TOWN.q0], [TOWN.p1, TOWN.q1], [TOWN.p0, TOWN.q1]].flatMap(([p, q]) => [TOWN.x + TOWN.ux * p + TOWN.uz * q, TOWN.z + TOWN.uz * p - TOWN.ux * q]));
 for (let i = 0; i < D.trees.length; i += 3) if (treeOK(D.trees[i] / 10, -D.trees[i + 1] / 10) && !UG.pad(D.trees[i] / 10, -D.trees[i + 1] / 10, 1.2) && !ovAt(D.trees[i] / 10, -D.trees[i + 1] / 10, 1, 1.5) && !PLAZA.some(p => pip(p, D.trees[i] / 10, -D.trees[i + 1] / 10)) && !LOTS.at(D.trees[i] / 10, -D.trees[i + 1] / 10)) chunkAt(D.trees[i] / 10, -D.trees[i + 1] / 10).t.push(D.trees[i] / 10, -D.trees[i + 1] / 10, D.trees[i + 2]);
-forest((x, z, k, v) => chunkAt(x, z).t.push(x, z, k), (x, z) => { const e = nearestEdge(x, z, 9, q => true); return !!e && e.d < e.e.w / 2 + 1.4 || !!LOTS.at(x, z) || solidAt(x, z) || solidAt(x + 3, z) || solidAt(x - 3, z) || solidAt(x, z + 3) || solidAt(x, z - 3); });
+forest((x, z, k, v) => chunkAt(x, z).t.push(x, z, k), (x, z) => { const e = nearestEdge(x, z, 9, q => true); return !!e && e.d < e.e.w / 2 + 1.4 || !treeOK(x, z) || !!LOTS.at(x, z) || solidAt(x, z) || solidAt(x + 3, z) || solidAt(x - 3, z) || solidAt(x, z + 3) || solidAt(x, z - 3); });
 const poiName = new Map(D.pois.map(p => [p[3], p[2]]));
 for (let i = 0; i < D.pg.length; i += 2) chunkAt(D.pg[i] / 10, -D.pg[i + 1] / 10).pg.push(D.pg[i] / 10, -D.pg[i + 1] / 10);
 for (const a of D.pitch) { const r = dec(a, 0); chunkAt(r[0], r[1]).pitch.push(r); }
 for (const o of LOTS.L) { const c = chunkAt(o.x, o.z); (c.lots || (c.lots = [])).push(o); }
 const pois = D.pois.map(p => ({ x: p[0] / 10, z: -p[1] / 10, n: p[2], c: '' }));
-const OWN = new Set([9792, 9801, 10080, 10085, 10086]);   // houses modelled as a whole in places.js
+const OWN = new Set([9792, 9801, 10080, 10085, 10086, ...SIGHTS, 66364, 10031]);   // houses modelled as a whole in places.js and sights.js: their signs are part of the model
 const bPlaces = new Map();
 for (const p of D.places) { const o = { x: p[0] / 10, z: -p[1] / 10, n: p[2], g: p[3], c: D.caps[p[4]] }; pois.push(o); if (p[5] === 16542) continue; /* NOSIGN91: its signs are in the model */ let l = bPlaces.get(p[5]); if (!l) bPlaces.set(p[5], l = []); l.push(o); }
 for (const a of D.fences) { const r = dec(a, 0); chunkAt(r[0], r[1]).fence.push(r); }
@@ -3503,7 +3505,7 @@ BUSY = createBusy({ unMate, THREE, scene, agents, ENT, joints: JOINTS, pedG, mak
   parked() { const o = []; for (const c of chunks.values()) if (c.pk && c.built) for (const p of c.pk) o.push(p); return o; },
   newWalker }); function newWalker(x, z) { const n = nearestEdge(x, z, 22, e => pedOK(e) && !e.up && !e.dk); if (!n) return null; let s = 0, bd = 1e9; for (let q = 0; q <= n.e.len; q += 1) { const p = pointAt(n.e, q), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; s = q; } } const a = { kind: 1, e: n.e, dir: Math.random() < 0.5 ? 1 : -1, s: 0, v: 0, vmax: 1, off: 0, x, z, yaw: 0, ph: Math.random() * 6, bus: false, hl: 2.3, walk: 1.15 + Math.random() * 0.5, mesh: null, oy: 0 }; a.s = a.dir > 0 ? s : n.e.len - s; setLane(a); a.v = a.vmax * 0.8; agentTarget(a, _t); a.tx = _t.x; a.tz = _t.z; return a; }
 const EVE = createEve({ THREE, scene, lampsNear, halo: haloTex, isTouch, street(x, z) { const n = nearestEdge(x, z, 26, e => e.name >= 0 && e.cls <= 7 && MAIN.test(D.names[e.name])); return n && n.d < n.e.w / 2 + 12 ? D.names[n.e.name] : ''; } });
-window.__game = { blinkCar, FLAT, LOTS, PKM, PAD, get DIARY() { return DIARY; }, get navOn() { return navOn; }, mats: { road: matRoad, vol: matSnowVol, inn: matSnowIn, bank: matBank, gnd: ground.material, zeb: matZebra }, MENU, TUNE, CULL, get level() { return level(); }, setLevel(l) { setLevel(l); setQuality(qual, false); }, loop: safeLoop, get paused() { return paused; }, get res() { return resK; }, get fps30() { return saver; }, SALON, CROWD, _pw, get BUSY() { return BUSY; }, EVE, pickTime, STORY, ALBUM, HOME, PROPS, sideView, PL, WILD, findParking, placeCarNear, callCar, onRoadAt, parkedAt, VOX, metroSay, NAVE: (x, z) => { const n = nearestEdge(x, z, 12, e => e.cls <= 5 && !e.up && !e.dk); return !!n && n.d < n.e.w / 2; }, JOBS, NY, slideUse, MK, TALK, RADIO, PHOTO, shopUse, shopDoor, shopIn, shopOut, VEST, ovAlong, MO, doorPic, blocked, UND, UG, metro, mPeds, goHall, hallOut, roadGrid, AMB2, LIFE, PG, BENCH, HILLS, goHill, solidAt, obstAt, cam(m) { camMode = m; }, look, get cabin() { return cabin; }, TRF, OV, ovAt, ovH, stopPts, get sunDir() { return uSunDir.value; }, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, nodeEdges, tick(dt) { time += dt; frame++; updateTransit(dt); updateAgents(dt, player.x, player.z, 0, 0); }, get time() { return time; }, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
+window.__game = { stH, bLevel, blinkCar, FLAT, LOTS, PKM, PAD, get DIARY() { return DIARY; }, get navOn() { return navOn; }, mats: { road: matRoad, vol: matSnowVol, inn: matSnowIn, bank: matBank, gnd: ground.material, zeb: matZebra }, MENU, TUNE, CULL, get level() { return level(); }, setLevel(l) { setLevel(l); setQuality(qual, false); }, loop: safeLoop, get paused() { return paused; }, get res() { return resK; }, get fps30() { return saver; }, SALON, CROWD, _pw, get BUSY() { return BUSY; }, EVE, pickTime, STORY, ALBUM, HOME, PROPS, sideView, PL, WILD, findParking, placeCarNear, callCar, onRoadAt, parkedAt, VOX, metroSay, NAVE: (x, z) => { const n = nearestEdge(x, z, 12, e => e.cls <= 5 && !e.up && !e.dk); return !!n && n.d < n.e.w / 2; }, JOBS, NY, slideUse, MK, TALK, RADIO, PHOTO, shopUse, shopDoor, shopIn, shopOut, VEST, ovAlong, MO, doorPic, blocked, UND, UG, metro, mPeds, goHall, hallOut, roadGrid, AMB2, LIFE, PG, BENCH, HILLS, goHill, solidAt, obstAt, cam(m) { camMode = m; }, look, get cabin() { return cabin; }, TRF, OV, ovAt, ovH, stopPts, get sunDir() { return uSunDir.value; }, get dkm() { return dkModel; }, bridges, buildings, DB, deckS, deckQ, deckH, inDeck, hD, tVeh, agents, mPeds, metroEta, updateMetroPeople, skier, setSki, updateBreath, MO, terrH, terrG, TER, uTer, renderFrame, get composer() { return composer; }, WND, gustNow, WF, wfTex, windAt, uWLoc, HS, mk: { makeCar, makePed, pedMesh, pedPose, carLook, carRoll, pedG, CARV, agents, pkNear, sitter }, step(n, dt = 0.05, quiet = false) { renderer.setAnimationLoop(null); for (let i = 0; i < n; i++) { window.__noRender = quiet || i < n - 1; loop(last + dt * 1000); } window.__noRender = false; }, setWeather, setGoal, birds, updateBirds, get flock() { return flock; }, get goal() { return goal; }, TT, teleport, stopPts, tRoutes, stopEtas, updateBoard, updateRideInfo, updateHud, sPeds, updateStopPeople, transitState, transitUse, get dkModel() { return dkModel; }, get dkCh() { return dkCh; }, get dkCh89() { return dkCh89; }, metroSay, updateAudio, initAudio, svRedraw, svTrack, svFoot, treeIM, uTreeCam, onIce, pedMarks, updatePlayer, get snowIn() { return snowIn; }, get snowVol() { return snowVol; }, nodeEdges, tick(dt) { time += dt; frame++; updateTransit(dt); updateAgents(dt, player.x, player.z, 0, 0); }, get time() { return time; }, updateMarks, cityEvent, carDoor, updateTransit, tVeh, metro, metroUse, metroState, get fx() { return fx; }, get qual() { return qual; }, get aud() { return aud; }, TXC, sun, lampL, MODES, get csPass() { return csPass; }, uPom, get AC() { return AC; }, keys, setQuality, ENT, camera, THREE, scene, renderer, sky, ground, matRoad, player, pcar, agents, chunks, setMode, toggleCar, start: () => { $('overlay').style.display = 'none'; started = true; setQuality(qual, false); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 </script>
 </body>
