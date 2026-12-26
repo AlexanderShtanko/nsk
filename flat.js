@@ -44,7 +44,7 @@ vec3 light(vec3 N, vec3 G, out vec3 day, out vec3 lam, out vec3 Ll) {
   if (vF.y > 0.5) { vec3 a = texture2D(uLM, vec2(vW.x * 0.5, vW.y)).rgb, b = texture2D(uLM, vec2(vW.x * 0.5 + 0.5, vW.y)).rgb; float dn = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; a = max(a + dn, 0.0); b = max(b + dn, 0.0); day = a * a * a; lam = b * b * b; } else { day = vD; lam = vL; }
   day *= uS.x * uSky; lam = lam * uS.y * uLamp * uOn[vR] + uAmb; vec3 lp = uLP[vR], wp = uWP[vR];
 #ifdef STAIR
-  float k = clamp(floor((vP.y - 0.6) / 2.7), 0.0, 4.0) * 2.7; lp.y += k; wp.y += clamp(floor((vP.y - 2.0) / 2.7), 0.0, 3.0) * 2.7;
+  float k = clamp(floor((vP.y - 0.6) / 2.7), 0.0, 4.0) * 2.7; lp.y += k; { float mz = smoothstep(-2.7, -1.7, vP.z), ml = vP.y < 2.1 ? 1.75 : 4.6 + clamp(floor((vP.y - 2.1) / 2.7), 0.0, 3.0) * 2.7; if (ml > 12.6) ml = 13.95; lp = mix(lp, vec3(0.0, ml, -0.62), mz); } wp.y += clamp(floor((vP.y - 2.0) / 2.7), 0.0, 3.0) * 2.7;
 #endif
   Ll = lp - vP; vec3 a = normalize(Ll), b = normalize(wp - vP); day *= clamp((0.62 + 0.38 * dot(N, b)) / (0.62 + 0.38 * dot(G, b)), 0.35, 1.7); lam *= clamp((0.62 + 0.38 * dot(N, a)) / (0.62 + 0.38 * dot(G, a)), 0.35, 1.7);
   vec3 e = day + lam;
@@ -56,7 +56,7 @@ vec3 boxed(vec3 R, vec3 c) { vec3 lo = uB0[vR], hi = uB1[vR];
 #ifdef STAIR
   lo.y = c.y - 1.5; hi.y = c.y + 1.9;
 #endif
-  vec3 t = max((lo - vP) / R, (hi - vP) / R); float d = min(min(t.x, t.y), t.z); return vP + R * max(d, 0.0) - c; }
+  R += (step(0.0, R) * 2.0 - 1.0) * 1e-4; vec3 t = max((lo - vP) / R, (hi - vP) / R); float d = min(min(t.x, t.y), t.z); return vP + R * max(d, 0.0) - c; }
 vec3 mirror(vec3 R, float rough, vec3 E) { vec3 s = E * (0.55 + 0.35 * R.y); float l = max(rough * 6.0, log2(1.0 + 16.0 * length(fwidth(R)))); int r = vR; float wa = 0.0, wb = 0.0;
 #ifdef STAIR
   wa = uPW.x == 0.0 ? uPW.z * (1.0 - smoothstep(1.6, 2.2, abs(vP.y - uCA.y))) : 0.0; wb = uPW.y == 0.0 ? uPW.w * (1.0 - smoothstep(1.6, 2.2, abs(vP.y - uCB.y))) : 0.0;
@@ -69,7 +69,7 @@ vec3 shade(vec3 alb, float rough, float metal, vec3 N, vec3 G, vec3 V, float ao)
   { float d2 = dot(Ll, Ll); vec3 L = Ll / sqrt(d2), H = normalize(L + V); float a = max(rough * rough, 0.012), a2 = a * a + 0.0016, nl = max(dot(N, L), 0.0), nh = max(dot(N, H), 0.0), q = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * q * q); float vis = clamp(dot(lam, vec3(0.33)) * d2 / (max(dot(G, L), 0.08) * dot(uLamp, vec3(0.33)) * uOn[vR] * 0.9 + 1e-3) - 0.25, 0.0, 1.0); c += min(D * nl / (4.0 * max(nl, 0.15) * max(nv, 0.15)) * 0.10, mix(5.0, 0.9, smoothstep(0.08, 0.3, rough))) * F0 * 25.0 * 0.04 * uLamp * uOn[vR] * vis / max(d2, 0.3); }
   return c; }
 `;
-  const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', HEAD = 'void main() { vec3 V = normalize(uCam - vP), G = normalize(vN); if (dot(G, V) < 0.0 && !gl_FrontFacing) G = -G; vec3 N = G; float dist = length(uCam - vP);\n';
+  const TAIL = '\n { vec3 z = gl_FragColor.rgb; if (!(z.r + z.g + z.b < 1e4) || isnan(z.r + z.g + z.b)) z = vec3(0.02); gl_FragColor.rgb = clamp(z, 0.0, 60.0); }\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', HEAD = 'void main() { vec3 V = normalize(uCam - vP), G = normalize(vN); if (dot(G, V) < 0.0 && !gl_FrontFacing) G = -G; vec3 N = G; float dist = length(uCam - vP);\n';
   const FRAME = `vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vU), uy = dFdy(vU); vec3 p1 = cross(dy, G), p2 = cross(G, dx), T = p1 * ux.x + p2 * uy.x, B = p1 * ux.y + p2 * uy.y; float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); T *= im; B *= im;\n`;
   const KIND = {
     // walls, floors, cloth: photo textures with a height map; the ray walks down into the relief
